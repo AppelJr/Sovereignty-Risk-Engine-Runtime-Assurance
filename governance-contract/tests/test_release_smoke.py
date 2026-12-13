@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from jsonschema import Draft202012Validator
 
 from governance_contract import (
     AttributionValidationError,
@@ -10,7 +11,6 @@ from governance_contract import (
     SQLiteIdempotencyRegistry,
     SQLiteScarStore,
     canonical_hash,
-    scar_hash,
     validate_scar_attribution,
 )
 
@@ -93,6 +93,13 @@ def test_scar_store_chain():
     assert store.verify_transaction("t1") is True
 
 
+def test_json_schema_matches_contract():
+    schema_path = Path(__file__).resolve().parents[2] / "schemas" / "scar-attribution.schema.json"
+    schema = __import__("json").loads(schema_path.read_text(encoding="utf-8"))
+    Draft202012Validator.check_schema(schema)
+    Draft202012Validator(schema).validate(attribution())
+
+
 @pytest.mark.parametrize("field", ["identity", "authorization", "provenance"])
 def test_scar_store_rejects_missing_attribution_plane(field: str):
     event = scar_event("s1")
@@ -134,6 +141,13 @@ def test_scar_store_rejects_flat_signer_alias():
 def test_scar_store_rejects_wrong_signature_purpose():
     event = scar_event("s1")
     event["identity"]["signature_proof"]["purpose"] = "AUTHORIZATION_DECISION"
+    with pytest.raises(AttributionValidationError):
+        SQLiteScarStore(":memory:").append(event)
+
+
+def test_scar_store_rejects_unknown_decision():
+    event = scar_event("s1")
+    event["authorization"]["decision"] = "MAYBE"
     with pytest.raises(AttributionValidationError):
         SQLiteScarStore(":memory:").append(event)
 
