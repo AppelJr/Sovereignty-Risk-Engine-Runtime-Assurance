@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://sovereignty.invalid/schemas/scar-attribution-1.2.0.schema.json",
+  "$id": "https://github.com/AppelJr/Sovereignty-Risk-Engine-Runtime-Assurance/blob/main/schemas/scar-attribution.schema.json",
   "title": "SCAR Three-Plane Attribution",
   "type": "object",
   "required": ["identity", "authorization", "provenance"],
@@ -32,7 +32,7 @@
         "operation": { "type": "string", "minLength": 1 },
         "scope": { "type": "string", "minLength": 1 },
         "decision": { "enum": ["ALLOW", "DENY", "ALLOW_WITH_APPROVAL", "REQUIRE_CONFIRMATION"] },
-        "lease_id": { "type": ["string", "null"] },
+        "lease_id": { "type": ["string", "null"], "minLength": 1 },
         "signature_proof": { "$ref": "#/$defs/authorizationProof" }
       },
       "additionalProperties": false
@@ -55,35 +55,27 @@
     }
   },
   "$defs": {
-    "proofBase": {
+    "creatorProof": {
       "type": "object",
-      "required": ["key_id", "algorithm", "signature"],
+      "required": ["key_id", "algorithm", "signature", "purpose"],
       "properties": {
         "key_id": { "type": "string", "minLength": 1 },
         "algorithm": { "type": "string", "minLength": 1 },
-        "signature": { "type": "string", "minLength": 1 }
+        "signature": { "type": "string", "minLength": 1 },
+        "purpose": { "const": "EVIDENCE_CREATION" }
       },
       "additionalProperties": false
     },
-    "creatorProof": {
-      "allOf": [
-        { "$ref": "#/$defs/proofBase" },
-        {
-          "type": "object",
-          "required": ["purpose"],
-          "properties": { "purpose": { "const": "EVIDENCE_CREATION" } }
-        }
-      ]
-    },
     "authorizationProof": {
-      "allOf": [
-        { "$ref": "#/$defs/proofBase" },
-        {
-          "type": "object",
-          "required": ["purpose"],
-          "properties": { "purpose": { "const": "AUTHORIZATION_DECISION" } }
-        }
-      ]
+      "type": "object",
+      "required": ["key_id", "algorithm", "signature", "purpose"],
+      "properties": {
+        "key_id": { "type": "string", "minLength": 1 },
+        "algorithm": { "type": "string", "minLength": 1 },
+        "signature": { "type": "string", "minLength": 1 },
+        "purpose": { "const": "AUTHORIZATION_DECISION" }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": true
