@@ -5,4 +5,5 @@ members = [
     "crates/policy-engine",
     "crates/orchestrator",
     "crates/council",
+    "crates/evidence-contract",
 ]

@@ -5,3 +5,4 @@ edition = "2021"
 
 [dependencies]
 policy-engine = { path = "../policy-engine" }
+principal = { path = "../principal" }
