@@ -8,6 +8,14 @@ class AttributionValidationError(ValueError):
     """Raised when a SCAR event collapses creator, authorization, or provenance."""
 
 
+ALLOWED_DECISIONS = frozenset({
+    "ALLOW",
+    "DENY",
+    "ALLOW_WITH_APPROVAL",
+    "REQUIRE_CONFIRMATION",
+})
+
+
 def _object(value: Any, field: str) -> Mapping[str, Any]:
     if not isinstance(value, Mapping):
         raise AttributionValidationError(f"{field} must be an object")
@@ -84,6 +92,8 @@ def validate_scar_attribution(event: Mapping[str, Any]) -> None:
         "decision",
     ):
         _required_text(authorization, field, "authorization")
+    if authorization["decision"] not in ALLOWED_DECISIONS:
+        raise AttributionValidationError("authorization.decision is not a supported outcome")
     lease_id = authorization.get("lease_id")
     if lease_id is not None and (not isinstance(lease_id, str) or not lease_id.strip()):
         raise AttributionValidationError("authorization.lease_id must be null or non-empty")
