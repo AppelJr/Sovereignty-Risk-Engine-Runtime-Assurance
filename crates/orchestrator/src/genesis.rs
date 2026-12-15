@@ -16,7 +16,7 @@ use crate::{LocalOrchestrator, Route};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GenesisTaskRef {
     pub task_id: String,
-    pub requester_id: String,
+    pub requester_id: PrincipalId,
     pub creator_id: CreatorId,
     pub intent: String,
     pub scope: String,
@@ -36,7 +36,7 @@ pub fn evaluate_genesis_task(
     task: &GenesisTaskRef,
 ) -> Result<ParallelRiskDecision, &'static str> {
     if task.task_id.trim().is_empty()
-        || task.requester_id.trim().is_empty()
+        || task.requester_id.0.trim().is_empty()
         || task.intent.trim().is_empty()
         || task.scope.trim().is_empty()
     {
@@ -46,13 +46,13 @@ pub fn evaluate_genesis_task(
         return Err("creator identity required");
     }
     task.provenance.validate().map_err(|_| "invalid provenance record")?;
-    if principal.id.0 != task.requester_id {
+    if principal.id != task.requester_id {
         return Err("requester does not match authenticated principal");
     }
 
     let operation = Capability::new(CapabilityAction::Analyze, task.scope.clone());
     let request = AuthorizationRequest {
-        principal_id: PrincipalId(task.requester_id.clone()),
+        principal_id: task.requester_id.clone(),
         operation,
     };
     let context = AuthorizationContext {
@@ -100,7 +100,7 @@ mod tests {
     fn task() -> GenesisTaskRef {
         GenesisTaskRef {
             task_id: "genesis-001".into(),
-            requester_id: "principal:operator".into(),
+            requester_id: PrincipalId("principal:operator".into()),
             creator_id: CreatorId("creator:artifact-author".into()),
             intent: "analyze repository".into(),
             scope: "repository/read".into(),
@@ -143,7 +143,7 @@ mod tests {
     fn requester_mismatch_is_rejected() {
         let engine = PolicyEngine::new("parallel-12-test");
         let mut value = task();
-        value.requester_id = "principal:other".into();
+        value.requester_id = PrincipalId("principal:other".into());
         assert_eq!(
             evaluate_genesis_task(&engine, &principal(true, Some("repository/*")), &value),
             Err("requester does not match authenticated principal")
