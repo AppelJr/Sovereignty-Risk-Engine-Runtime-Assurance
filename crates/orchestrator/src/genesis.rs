@@ -1,25 +1,31 @@
 //! Genesis task adapter for the risk engine.
 //!
-//! The envelope digest is provenance metadata only. Authorization is derived
-//! exclusively from the policy engine's principal/capability evaluation.
-use principal::{Capability, CapabilityAction, Principal, PrincipalId};
-use policy_engine::{AuthorizationDecision, AuthorizationRequest, DecisionEvidence, PolicyEngine};
+//! Creator attribution, authorization subject, and source/process provenance
+//! are independent values. Provenance is preserved as evidence metadata only;
+//! it does not grant permission or authenticate a signer.
+use principal::{Capability, CapabilityAction, CreatorId, Principal, PrincipalId};
+use policy_engine::{
+    AuthorizationContext, AuthorizationDecision, AuthorizationRequest, DecisionEvidence, PolicyEngine,
+};
+use provenance::{
+    ArtifactDigest, EnvelopeDigest, ProcessRef, ProvenanceRecord, SourceRef,
+};
 
 use crate::{LocalOrchestrator, Route};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GenesisTaskRef {
     pub task_id: String,
-    pub requester_id: String,
+    pub requester_id: PrincipalId,
+    pub creator_id: CreatorId,
     pub intent: String,
     pub scope: String,
-    pub envelope_digest: String,
+    pub provenance: ProvenanceRecord,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParallelRiskDecision {
     pub task_id: String,
-    pub envelope_digest: String,
     pub evidence: DecisionEvidence,
     pub route: Route,
 }
@@ -30,34 +36,35 @@ pub fn evaluate_genesis_task(
     task: &GenesisTaskRef,
 ) -> Result<ParallelRiskDecision, &'static str> {
     if task.task_id.trim().is_empty()
-        || task.requester_id.trim().is_empty()
+        || task.requester_id.0.trim().is_empty()
         || task.intent.trim().is_empty()
         || task.scope.trim().is_empty()
     {
         return Err("malformed Genesis task reference");
     }
-    if task.envelope_digest.len() != 64
-        || !task.envelope_digest.bytes().all(|b| b.is_ascii_hexdigit())
-    {
-        return Err("envelope digest must be 64 hexadecimal characters");
+    if task.creator_id.0.trim().is_empty() {
+        return Err("creator identity required");
     }
-    if principal.id.0 != task.requester_id {
+    task.provenance.validate().map_err(|_| "invalid provenance record")?;
+    if principal.id != task.requester_id {
         return Err("requester does not match authenticated principal");
     }
 
-    // This request expresses the operation being evaluated. The principal
-    // must already possess a matching, unexpired capability.
     let operation = Capability::new(CapabilityAction::Analyze, task.scope.clone());
     let request = AuthorizationRequest {
-        principal_id: PrincipalId(task.requester_id.clone()),
+        principal_id: task.requester_id.clone(),
         operation,
     };
-    let evidence = engine.authorize(principal, &request);
+    let context = AuthorizationContext {
+        creator_id: task.creator_id.clone(),
+        provenance: task.provenance.clone(),
+    };
+    let evidence = engine.authorize(principal, &request, &context)
+        .map_err(|_| "invalid authorization evidence context")?;
     let route = LocalOrchestrator::route(evidence.decision);
 
     Ok(ParallelRiskDecision {
         task_id: task.task_id.clone(),
-        envelope_digest: task.envelope_digest.clone(),
         evidence,
         route,
     })
@@ -68,42 +75,66 @@ mod tests {
     use super::*;
     use principal::{IdentityId, NetworkBoundary, PrincipalType, Role, RuntimeVersion};
 
-    fn principal(audit_enabled: bool, scope: &str) -> Principal {
+    fn principal(audit_enabled: bool, scope: Option<&str>) -> Principal {
         Principal {
-            id: PrincipalId("human:test".into()),
+            id: PrincipalId("principal:operator".into()),
             principal_type: PrincipalType::Human,
-            role: Role("owner".into()),
+            role: Role("operator".into()),
             runtime_version: RuntimeVersion("test".into()),
-            capabilities: vec![Capability::new(CapabilityAction::Analyze, scope)],
+            capabilities: scope.map(|value| vec![Capability::new(CapabilityAction::Analyze, value)]).unwrap_or_default(),
             network_boundary: NetworkBoundary::LocalOnly,
-            governance_owner: IdentityId("human:test".into()),
+            governance_owner: IdentityId("owner:root".into()),
             audit_enabled,
+        }
+    }
+
+    fn provenance() -> ProvenanceRecord {
+        ProvenanceRecord {
+            source_ref: SourceRef("repo://sovereignty/risk-engine@commit".into()),
+            process_ref: ProcessRef("genesis/evaluate/v1".into()),
+            artifact_digest: ArtifactDigest("b".repeat(64)),
+            envelope_digest: EnvelopeDigest("a".repeat(64)),
         }
     }
 
     fn task() -> GenesisTaskRef {
         GenesisTaskRef {
             task_id: "genesis-001".into(),
-            requester_id: "human:test".into(),
+            requester_id: PrincipalId("principal:operator".into()),
+            creator_id: CreatorId("creator:artifact-author".into()),
             intent: "analyze repository".into(),
             scope: "repository/read".into(),
-            envelope_digest: "a".repeat(64),
+            provenance: provenance(),
         }
     }
 
     #[test]
-    fn matching_principal_capability_routes_dispatch() {
+    fn authorization_subject_creator_and_provenance_are_separate() {
         let engine = PolicyEngine::new("parallel-12-test");
-        let result = evaluate_genesis_task(&engine, &principal(true, "repository/*"), &task()).unwrap();
+        let result = evaluate_genesis_task(&engine, &principal(true, Some("repository/*")), &task()).unwrap();
         assert_eq!(result.evidence.decision, AuthorizationDecision::Allowed);
         assert_eq!(result.route, Route::Dispatch);
-        assert_eq!(result.envelope_digest, "a".repeat(64));
+        assert_eq!(result.evidence.principal_id.0, "principal:operator");
+        assert_eq!(result.evidence.creator_id.0, "creator:artifact-author");
+        assert_ne!(result.evidence.principal_id.0, result.evidence.creator_id.0);
+        assert_eq!(result.evidence.provenance.source_ref.0, "repo://sovereignty/risk-engine@commit");
+        assert_eq!(result.evidence.provenance.process_ref.0, "genesis/evaluate/v1");
+        assert_eq!(result.evidence.provenance.envelope_digest.0, "a".repeat(64));
+    }
+
+    #[test]
+    fn creator_identity_does_not_grant_authorization() {
+        let engine = PolicyEngine::new("parallel-12-test");
+        let result = evaluate_genesis_task(&engine, &principal(true, None), &task()).unwrap();
+        assert_eq!(result.evidence.creator_id.0, "creator:artifact-author");
+        assert_eq!(result.evidence.decision, AuthorizationDecision::Denied);
+        assert_eq!(result.route, Route::Reject);
     }
 
     #[test]
     fn disabled_audit_fails_closed() {
         let engine = PolicyEngine::new("parallel-12-test");
-        let result = evaluate_genesis_task(&engine, &principal(false, "repository/*"), &task()).unwrap();
+        let result = evaluate_genesis_task(&engine, &principal(false, Some("repository/*")), &task()).unwrap();
         assert_eq!(result.evidence.decision, AuthorizationDecision::Denied);
         assert_eq!(result.route, Route::Reject);
     }
@@ -112,28 +143,50 @@ mod tests {
     fn requester_mismatch_is_rejected() {
         let engine = PolicyEngine::new("parallel-12-test");
         let mut value = task();
-        value.requester_id = "human:other".into();
+        value.requester_id = PrincipalId("principal:other".into());
         assert_eq!(
-            evaluate_genesis_task(&engine, &principal(true, "repository/*"), &value),
+            evaluate_genesis_task(&engine, &principal(true, Some("repository/*")), &value),
             Err("requester does not match authenticated principal")
         );
     }
 
     #[test]
-    fn malformed_digest_is_rejected() {
+    fn missing_creator_is_rejected() {
         let engine = PolicyEngine::new("parallel-12-test");
         let mut value = task();
-        value.envelope_digest = "not-a-digest".into();
+        value.creator_id = CreatorId(" ".into());
         assert_eq!(
-            evaluate_genesis_task(&engine, &principal(true, "repository/*"), &value),
-            Err("envelope digest must be 64 hexadecimal characters")
+            evaluate_genesis_task(&engine, &principal(true, Some("repository/*")), &value),
+            Err("creator identity required")
+        );
+    }
+
+    #[test]
+    fn malformed_provenance_digest_is_rejected() {
+        let engine = PolicyEngine::new("parallel-12-test");
+        let mut value = task();
+        value.provenance.artifact_digest = ArtifactDigest("not-a-digest".into());
+        assert_eq!(
+            evaluate_genesis_task(&engine, &principal(true, Some("repository/*")), &value),
+            Err("invalid provenance record")
+        );
+    }
+
+    #[test]
+    fn missing_provenance_source_is_rejected() {
+        let engine = PolicyEngine::new("parallel-12-test");
+        let mut value = task();
+        value.provenance.source_ref = SourceRef(String::new());
+        assert_eq!(
+            evaluate_genesis_task(&engine, &principal(true, Some("repository/*")), &value),
+            Err("invalid provenance record")
         );
     }
 
     #[test]
     fn scope_mismatch_denies_dispatch() {
         let engine = PolicyEngine::new("parallel-12-test");
-        let result = evaluate_genesis_task(&engine, &principal(true, "repository/write"), &task()).unwrap();
+        let result = evaluate_genesis_task(&engine, &principal(true, Some("repository/write")), &task()).unwrap();
         assert_eq!(result.evidence.decision, AuthorizationDecision::Denied);
         assert_eq!(result.route, Route::Reject);
     }

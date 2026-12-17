@@ -4,4 +4,6 @@ version = "0.2.0"
 edition = "2021"
 
 [dependencies]
+principal = { path = "../principal" }
 policy-engine = { path = "../policy-engine" }
+provenance = { path = "../provenance" }
