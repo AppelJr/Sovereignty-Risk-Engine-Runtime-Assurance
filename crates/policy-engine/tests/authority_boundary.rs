@@ -23,6 +23,18 @@ mod tests {
         }
     }
 
+    fn context() -> AuthorizationContext {
+        AuthorizationContext {
+            creator_id: CreatorId("human-owner".into()),
+            provenance: provenance::ProvenanceRecord {
+                source_ref: provenance::SourceRef("source:owner-request".into()),
+                process_ref: provenance::ProcessRef("policy-engine:test".into()),
+                artifact_digest: provenance::ArtifactDigest("a".repeat(64)),
+                envelope_digest: provenance::EnvelopeDigest("b".repeat(64)),
+            },
+        }
+    }
+
     #[test]
     fn policy_engine_emits_auditable_evidence() {
         let value = principal();
