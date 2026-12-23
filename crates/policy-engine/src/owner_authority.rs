@@ -1,0 +1,465 @@
+use crate::{AuthorizationContextError, AuthorizationDecision, AuthorizationRequest, DecisionEvidence, PolicyEngine};
+use evidence_contract::{SignatureProof, SignaturePurpose, SignatureVerifier};
+use principal::{IdentityId, Principal, PrincipalId};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnerDecision {
+    Accept,
+    Deny,
+}
+
+impl OwnerDecision {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Accept => "ACCEPT",
+            Self::Deny => "DENY",
+        }
+    }
+}
+
+/// A one-operation, one-principal, one-request owner grant.
+/// Signatures are verified by an injected verifier backed by the pinned owner
+/// key registry. This module deliberately has no permissive verifier.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnerApproval {
+    pub authority_id: IdentityId,
+    pub principal_id: PrincipalId,
+    pub request_id: String,
+    pub decision_id: String,
+    pub operation: String,
+    pub scope: String,
+    pub decision: OwnerDecision,
+    pub issued_at_epoch: u64,
+    pub expires_at_epoch: u64,
+    pub nonce: String,
+    pub primary_signature: SignatureProof,
+    pub companion_signature: SignatureProof,
+}
+
+impl OwnerApproval {
+    pub fn signing_message(&self) -> Vec<u8> {
+        frame(&[
+            "SOVEREIGNTY-OWNER-APPROVAL-V1",
+            &self.authority_id.0,
+            &self.principal_id.0,
+            &self.request_id,
+            &self.decision_id,
+            &self.operation,
+            &self.scope,
+            self.decision.as_str(),
+            &self.issued_at_epoch.to_string(),
+            &self.expires_at_epoch.to_string(),
+            &self.nonce,
+        ])
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnerApprovalEvidence {
+    pub authority_id: IdentityId,
+    pub decision_id: String,
+    pub primary_key_id: String,
+    pub companion_key_id: String,
+    pub expires_at_epoch: u64,
+    pub nonce: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OwnerApprovalError<E, R> {
+    Context(AuthorizationContextError),
+    Malformed(&'static str),
+    OwnerMismatch,
+    PrincipalMismatch,
+    RequestMismatch,
+    OperationMismatch,
+    NotYetValid,
+    Expired,
+    PrimarySignature(E),
+    CompanionSignature(E),
+    ReplayStore(R),
+    ReplayDetected,
+}
+
+/// Production implementations must use durable, atomic, owner-scoped nonce
+/// consumption. An in-memory implementation is suitable only for tests.
+pub trait OwnerReplayGuard {
+    type Error;
+
+    fn consume_once(
+        &self,
+        authority_id: &IdentityId,
+        nonce: &str,
+        decision_id: &str,
+    ) -> Result<bool, Self::Error>;
+}
+
+impl PolicyEngine {
+    /// Apply a signed human-owner ACCEPT/DENY to an exact pending or
+    /// capability-mismatch request. It cannot override principal mismatch or
+    /// audit-required policy. Both ML-DSA-87 and Ed25519 proofs are mandatory.
+    pub fn authorize_with_owner_approval<V, R>(
+        &self,
+        principal: &Principal,
+        request: &AuthorizationRequest,
+        context: &crate::AuthorizationContext,
+        approval: Option<&OwnerApproval>,
+        verifier: &V,
+        replay_guard: &R,
+    ) -> Result<DecisionEvidence, OwnerApprovalError<V::Error, R::Error>>
+    where
+        V: SignatureVerifier,
+        R: OwnerReplayGuard,
+    {
+        let mut evidence = self
+            .authorize(principal, request, context)
+            .map_err(OwnerApprovalError::Context)?;
+
+        let Some(approval) = approval else {
+            return Ok(evidence);
+        };
+
+        let eligible = evidence.decision == AuthorizationDecision::HumanApprovalRequired
+            || (evidence.decision == AuthorizationDecision::Denied
+                && evidence.rule == "capability-or-scope-mismatch");
+        if !eligible {
+            return Ok(evidence);
+        }
+
+        if !principal.audit_enabled || principal.id != request.principal_id {
+            return Ok(evidence);
+        }
+        if approval.authority_id != principal.governance_owner {
+            return Err(OwnerApprovalError::OwnerMismatch);
+        }
+        if approval.principal_id != principal.id {
+            return Err(OwnerApprovalError::PrincipalMismatch);
+        }
+        if approval.request_id != request.request_id {
+            return Err(OwnerApprovalError::RequestMismatch);
+        }
+        let expected_operation = capability_action_name(&request.operation.action);
+        if approval.operation != expected_operation
+            || approval.scope != request.operation.scope.0
+        {
+            return Err(OwnerApprovalError::OperationMismatch);
+        }
+        if approval.decision_id.trim().is_empty()
+            || approval.request_id.trim().is_empty()
+            || approval.scope.trim().is_empty()
+            || approval.nonce.trim().is_empty()
+        {
+            return Err(OwnerApprovalError::Malformed("required owner approval field is empty"));
+        }
+
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        if approval.issued_at_epoch > now {
+            return Err(OwnerApprovalError::NotYetValid);
+        }
+        if approval.expires_at_epoch <= now
+            || approval.expires_at_epoch <= approval.issued_at_epoch
+        {
+            return Err(OwnerApprovalError::Expired);
+        }
+
+        validate_proof(&approval.primary_signature, "ML-DSA-87")?;
+        validate_proof(&approval.companion_signature, "Ed25519")?;
+        if approval.primary_signature.key_id == approval.companion_signature.key_id
+            || approval.primary_signature.signature == approval.companion_signature.signature
+        {
+            return Err(OwnerApprovalError::Malformed("PQC and companion proofs must be distinct"));
+        }
+
+        let message = approval.signing_message();
+        verifier
+            .verify(
+                SignaturePurpose::AuthorizationDecision,
+                &approval.primary_signature,
+                &message,
+            )
+            .map_err(OwnerApprovalError::PrimarySignature)?;
+        verifier
+            .verify(
+                SignaturePurpose::AuthorizationDecision,
+                &approval.companion_signature,
+                &message,
+            )
+            .map_err(OwnerApprovalError::CompanionSignature)?;
+
+        let consumed = replay_guard
+            .consume_once(&approval.authority_id, &approval.nonce, &approval.decision_id)
+            .map_err(OwnerApprovalError::ReplayStore)?;
+        if !consumed {
+            return Err(OwnerApprovalError::ReplayDetected);
+        }
+
+        evidence.decision = match approval.decision {
+            OwnerDecision::Accept => AuthorizationDecision::Allowed,
+            OwnerDecision::Deny => AuthorizationDecision::Denied,
+        };
+        evidence.rule = match approval.decision {
+            OwnerDecision::Accept => "owner-signed-accept",
+            OwnerDecision::Deny => "owner-signed-deny",
+        }
+        .to_string();
+        evidence.owner_approval = Some(OwnerApprovalEvidence {
+            authority_id: approval.authority_id.clone(),
+            decision_id: approval.decision_id.clone(),
+            primary_key_id: approval.primary_signature.key_id.clone(),
+            companion_key_id: approval.companion_signature.key_id.clone(),
+            expires_at_epoch: approval.expires_at_epoch,
+            nonce: approval.nonce.clone(),
+        });
+        Ok(evidence)
+    }
+}
+
+fn validate_proof<E, R>(
+    proof: &SignatureProof,
+    expected_algorithm: &'static str,
+) -> Result<(), OwnerApprovalError<E, R>> {
+    if proof.algorithm != expected_algorithm {
+        return Err(OwnerApprovalError::Malformed("unexpected signature algorithm"));
+    }
+    if proof.purpose != SignaturePurpose::AuthorizationDecision {
+        return Err(OwnerApprovalError::Malformed("owner proof has wrong signature purpose"));
+    }
+    if proof.key_id.trim().is_empty() || proof.signature.trim().is_empty() {
+        return Err(OwnerApprovalError::Malformed("owner signature proof is incomplete"));
+    }
+    Ok(())
+}
+
+fn capability_action_name(action: &principal::CapabilityAction) -> &'static str {
+    match action {
+        principal::CapabilityAction::ObserveEvidence => "observe_evidence",
+        principal::CapabilityAction::Analyze => "analyze",
+        principal::CapabilityAction::GenerateOutput => "generate_output",
+        principal::CapabilityAction::Verify => "verify",
+        principal::CapabilityAction::Report => "report",
+    }
+}
+
+fn frame(parts: &[&str]) -> Vec<u8> {
+    let mut output = Vec::new();
+    for part in parts {
+        let bytes = part.as_bytes();
+        output.extend_from_slice(&(bytes.len() as u64).to_be_bytes());
+        output.extend_from_slice(bytes);
+    }
+    output
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{AuthorizationContext, AuthorizationRequest, PolicyEngine};
+    use evidence_contract::{SignatureProof, SignaturePurpose};
+    use principal::{
+        Capability, CapabilityAction, CreatorId, IdentityId, NetworkBoundary, Principal,
+        PrincipalId, PrincipalType, Role, RuntimeVersion,
+    };
+    use provenance::{ArtifactDigest, EnvelopeDigest, ProcessRef, ProvenanceRecord, SourceRef};
+    use std::cell::RefCell;
+
+    struct TestVerifier;
+    impl SignatureVerifier for TestVerifier {
+        type Error = &'static str;
+        fn verify(
+            &self,
+            purpose: SignaturePurpose,
+            proof: &SignatureProof,
+            message: &[u8],
+        ) -> Result<(), Self::Error> {
+            if purpose != SignaturePurpose::AuthorizationDecision || message.is_empty() {
+                return Err("wrong purpose or empty message");
+            }
+            if proof.signature != format!("signed:{}", proof.key_id) {
+                return Err("signature mismatch");
+            }
+            Ok(())
+        }
+    }
+
+    #[derive(Default)]
+    struct TestReplayGuard(RefCell<Vec<String>>);
+    impl OwnerReplayGuard for TestReplayGuard {
+        type Error = &'static str;
+        fn consume_once(
+            &self,
+            _authority_id: &IdentityId,
+            nonce: &str,
+            _decision_id: &str,
+        ) -> Result<bool, Self::Error> {
+            let mut used = self.0.borrow_mut();
+            if used.iter().any(|value| value == nonce) {
+                return Ok(false);
+            }
+            used.push(nonce.to_string());
+            Ok(true)
+        }
+    }
+
+    fn principal() -> Principal {
+        Principal {
+            id: PrincipalId("model:analysis".into()),
+            principal_type: PrincipalType::AiModel,
+            role: Role("analysis".into()),
+            runtime_version: RuntimeVersion("1".into()),
+            capabilities: vec![Capability::new(CapabilityAction::Analyze, "workspace/a")],
+            network_boundary: NetworkBoundary::AuthorizedExternal,
+            governance_owner: IdentityId("human-owner:root".into()),
+            audit_enabled: true,
+        }
+    }
+
+    fn context() -> AuthorizationContext {
+        AuthorizationContext {
+            creator_id: CreatorId("creator:session".into()),
+            provenance: ProvenanceRecord {
+                source_ref: SourceRef("source:owner-request".into()),
+                process_ref: ProcessRef("devassist420:request".into()),
+                artifact_digest: ArtifactDigest("a".repeat(64)),
+                envelope_digest: EnvelopeDigest("b".repeat(64)),
+            },
+        }
+    }
+
+    fn approval(request: &AuthorizationRequest, decision: OwnerDecision) -> OwnerApproval {
+        let issued = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+        OwnerApproval {
+            authority_id: IdentityId("human-owner:root".into()),
+            principal_id: request.principal_id.clone(),
+            request_id: request.request_id.clone(),
+            decision_id: "owner-decision-0001".into(),
+            operation: capability_action_name(&request.operation.action).into(),
+            scope: request.operation.scope.0.clone(),
+            decision,
+            issued_at_epoch: issued,
+            expires_at_epoch: issued + 60,
+            nonce: "nonce-00000000000000000001".into(),
+            primary_signature: SignatureProof {
+                key_id: "owner-mldsa87-key".into(),
+                algorithm: "ML-DSA-87".into(),
+                signature: "signed:owner-mldsa87-key".into(),
+                purpose: SignaturePurpose::AuthorizationDecision,
+            },
+            companion_signature: SignatureProof {
+                key_id: "owner-ed25519-key".into(),
+                algorithm: "Ed25519".into(),
+                signature: "signed:owner-ed25519-key".into(),
+                purpose: SignaturePurpose::AuthorizationDecision,
+            },
+        }
+    }
+
+    #[test]
+    fn owner_accept_overrides_only_the_exact_capability_scope() {
+        let principal = principal();
+        let request = AuthorizationRequest {
+            request_id: "request-0001".into(),
+            principal_id: principal.id.clone(),
+            operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
+        };
+        let result = PolicyEngine::new("1.1").authorize_with_owner_approval(
+            &principal, &request, &context(), Some(&approval(&request, OwnerDecision::Accept)),
+            &TestVerifier, &TestReplayGuard::default(),
+        ).unwrap();
+        assert_eq!(result.decision, AuthorizationDecision::Allowed);
+        assert_eq!(result.rule, "owner-signed-accept");
+        let proof = result.owner_approval.unwrap();
+        assert_eq!(proof.authority_id.0, "human-owner:root");
+        assert_eq!(proof.primary_key_id, "owner-mldsa87-key");
+        assert_eq!(proof.companion_key_id, "owner-ed25519-key");
+    }
+
+    #[test]
+    fn owner_deny_remains_a_denial() {
+        let principal = principal();
+        let request = AuthorizationRequest {
+            request_id: "request-0002".into(),
+            principal_id: principal.id.clone(),
+            operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
+        };
+        let result = PolicyEngine::new("1.1").authorize_with_owner_approval(
+            &principal, &request, &context(), Some(&approval(&request, OwnerDecision::Deny)),
+            &TestVerifier, &TestReplayGuard::default(),
+        ).unwrap();
+        assert_eq!(result.decision, AuthorizationDecision::Denied);
+        assert_eq!(result.rule, "owner-signed-deny");
+    }
+
+    #[test]
+    fn replayed_owner_nonce_is_rejected() {
+        let principal = principal();
+        let request = AuthorizationRequest {
+            request_id: "request-0003".into(),
+            principal_id: principal.id.clone(),
+            operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
+        };
+        let signed = approval(&request, OwnerDecision::Accept);
+        let guard = TestReplayGuard::default();
+        let engine = PolicyEngine::new("1.1");
+        engine.authorize_with_owner_approval(&principal, &request, &context(), Some(&signed), &TestVerifier, &guard).unwrap();
+        assert_eq!(
+            engine.authorize_with_owner_approval(&principal, &request, &context(), Some(&signed), &TestVerifier, &guard),
+            Err(OwnerApprovalError::ReplayDetected)
+        );
+    }
+
+    #[test]
+    fn owner_cannot_authorize_another_owners_principal() {
+        let mut principal = principal();
+        principal.governance_owner = IdentityId("different-owner".into());
+        let request = AuthorizationRequest {
+            request_id: "request-0004".into(),
+            principal_id: principal.id.clone(),
+            operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
+        };
+        assert_eq!(
+            PolicyEngine::new("1.1").authorize_with_owner_approval(
+                &principal, &request, &context(), Some(&approval(&request, OwnerDecision::Accept)),
+                &TestVerifier, &TestReplayGuard::default(),
+            ),
+            Err(OwnerApprovalError::OwnerMismatch)
+        );
+    }
+
+    #[test]
+    fn owner_cannot_override_audit_required_denial() {
+        let mut principal = principal();
+        principal.audit_enabled = false;
+        let request = AuthorizationRequest {
+            request_id: "request-0005".into(),
+            principal_id: principal.id.clone(),
+            operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
+        };
+        let result = PolicyEngine::new("1.1").authorize_with_owner_approval(
+            &principal, &request, &context(), Some(&approval(&request, OwnerDecision::Accept)),
+            &TestVerifier, &TestReplayGuard::default(),
+        ).unwrap();
+        assert_eq!(result.decision, AuthorizationDecision::Denied);
+        assert_eq!(result.rule, "audit-required");
+    }
+
+    #[test]
+    fn owner_cannot_expand_scope() {
+        let principal = principal();
+        let request = AuthorizationRequest {
+            request_id: "request-0006".into(),
+            principal_id: principal.id.clone(),
+            operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
+        };
+        let mut signed = approval(&request, OwnerDecision::Accept);
+        signed.scope = "workspace/*".into();
+        assert_eq!(
+            PolicyEngine::new("1.1").authorize_with_owner_approval(
+                &principal, &request, &context(), Some(&signed), &TestVerifier, &TestReplayGuard::default(),
+            ),
+            Err(OwnerApprovalError::OperationMismatch)
+        );
+    }
+}
