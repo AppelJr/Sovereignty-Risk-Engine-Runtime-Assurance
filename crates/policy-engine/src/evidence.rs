@@ -1,4 +1,4 @@
-use crate::AuthorizationDecision;
+use crate::{AuthorizationDecision, OwnerApprovalEvidence};
 use principal::{CreatorId, PrincipalId};
 use provenance::ProvenanceRecord;
 
@@ -7,6 +7,8 @@ use provenance::ProvenanceRecord;
 /// or authorization is inferred from provenance metadata.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecisionEvidence {
+    pub request_id: String,
+    pub request_digest: String,
     pub decision: AuthorizationDecision,
     pub principal_id: PrincipalId,
     pub creator_id: CreatorId,
@@ -14,4 +16,5 @@ pub struct DecisionEvidence {
     pub policy_version: String,
     pub rule: String,
     pub timestamp: u64,
+    pub owner_approval: Option<OwnerApprovalEvidence>,
 }

@@ -52,6 +52,8 @@ pub fn evaluate_genesis_task(
 
     let operation = Capability::new(CapabilityAction::Analyze, task.scope.clone());
     let request = AuthorizationRequest {
+        request_id: task.task_id.clone(),
+        request_digest: genesis_request_digest(task),
         principal_id: task.requester_id.clone(),
         operation,
     };
@@ -68,6 +70,27 @@ pub fn evaluate_genesis_task(
         evidence,
         route,
     })
+}
+
+/// Canonical BLAKE3 digest over the full Genesis task and its provenance.
+pub fn genesis_request_digest(task: &GenesisTaskRef) -> String {
+    let mut hasher = blake3::Hasher::new();
+    for value in [
+        "SOVEREIGNTY-GENESIS-REQUEST-V1",
+        task.task_id.as_str(),
+        task.requester_id.0.as_str(),
+        task.creator_id.0.as_str(),
+        task.intent.as_str(),
+        task.scope.as_str(),
+        task.provenance.source_ref.0.as_str(),
+        task.provenance.process_ref.0.as_str(),
+        task.provenance.artifact_digest.0.as_str(),
+        task.provenance.envelope_digest.0.as_str(),
+    ] {
+        hasher.update(&(value.len() as u64).to_be_bytes());
+        hasher.update(value.as_bytes());
+    }
+    format!("blake3:{}", hasher.finalize().to_hex())
 }
 
 #[cfg(test)]
@@ -183,6 +206,14 @@ mod tests {
         );
     }
 
+    #[test]
+    fn request_digest_changes_when_intent_changes() {
+        let original = task();
+        let mut changed = task();
+        changed.intent = "different intent".into();
+        assert_ne!(genesis_request_digest(&original), genesis_request_digest(&changed));
+        assert!(genesis_request_digest(&original).starts_with("blake3:"));
+    }
     #[test]
     fn scope_mismatch_denies_dispatch() {
         let engine = PolicyEngine::new("parallel-12-test");
