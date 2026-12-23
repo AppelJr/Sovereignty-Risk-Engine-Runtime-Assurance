@@ -52,6 +52,7 @@ pub fn evaluate_genesis_task(
 
     let operation = Capability::new(CapabilityAction::Analyze, task.scope.clone());
     let request = AuthorizationRequest {
+        request_id: task.task_id.clone(),
         principal_id: task.requester_id.clone(),
         operation,
     };
