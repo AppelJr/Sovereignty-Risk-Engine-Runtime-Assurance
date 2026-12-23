@@ -87,7 +87,7 @@ mod tests {
     use principal::{
         CreatorId, IdentityId, NetworkBoundary, PrincipalId, PrincipalType, Role, RuntimeVersion,
     };
-    use provenance::{ArtifactDigest, EnvelopeDigest, ProcessRef, SourceRef};
+    use provenance::{ArtifactDigest, EnvelopeDigest, ProcessRef, ProvenanceRecord, SourceRef};
     use std::cell::RefCell;
     use std::time::{SystemTime, UNIX_EPOCH};
 
