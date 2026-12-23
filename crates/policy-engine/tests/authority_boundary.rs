@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
     use orchestrator::{LocalOrchestrator, Route};
-    use policy_engine::{AuthorizationContext, AuthorizationDecision, AuthorizationRequest, PolicyEngine};
+    use policy_engine::{AuthorizationContext, AuthorizationContextError, AuthorizationDecision, AuthorizationRequest, PolicyEngine};
     use principal::{
         Capability, CapabilityAction, CreatorId, IdentityId, NetworkBoundary, Principal, PrincipalId,
         PrincipalType, Role, RuntimeVersion,
@@ -48,6 +48,20 @@ mod tests {
         assert_eq!(evidence.decision, AuthorizationDecision::Allowed);
         assert_eq!(evidence.policy_version, "1.0");
         assert_eq!(evidence.rule, "scoped-capability-match");
+    }
+
+    #[test]
+    fn missing_request_id_is_rejected() {
+        let value = principal();
+        let request = AuthorizationRequest {
+            request_id: " ".into(),
+            principal_id: value.id.clone(),
+            operation: Capability::new(CapabilityAction::Analyze, "workspace/project-a"),
+        };
+        assert_eq!(
+            PolicyEngine::new("1.0").authorize(&value, &request, &context()),
+            Err(AuthorizationContextError::MissingRequestId)
+        );
     }
 
     #[test]
