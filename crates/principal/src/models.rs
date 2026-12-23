@@ -1,10 +1,17 @@
 use crate::{Capability, NetworkBoundary};
 
+/// Authorization subject. This is not the creator or provenance source.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PrincipalId(pub String);
 
+/// Governance owner identity. This is not an execution authorization.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IdentityId(pub String);
+
+/// Identity that created or authored the task/artifact being evaluated.
+/// Kept distinct from PrincipalId and from provenance source/process metadata.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CreatorId(pub String);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Role(pub String);

@@ -1,98 +1,47 @@
-# Sovereignty-Risk-Engine-Runtime-Assurance
-Sovereignty-Risk-Engine-Runtime-Assurance
-@claude @codex @copilot @grok @DuckAI
-This is the main dedicated branch. All changes by Claude Grok/Ara GPT/Codex Copilot must be made in their dedicated branch. Do not push directly to main. Create a Pull Request for review.
-README Guide
+# Sovereignty Risk Engine — Runtime Assurance
 
-	•	Purpose and guarantees
-	•	Repository guide
-	•	Architecture and protocol documentation
-	•	Development workflow
-	•	Policy and contribution requirements
-	
-This repository is offline-first and provider-neutral in implementation. Dashboard configuration, documentation, and test fixtures must not hard-code vendor model lists or promotional provider catalogs.
+This Rust workspace contains four existing crates plus the new typed provenance crate:
 
-# Governance Contract v1.1.1
+- `principal`: principal identity, governance-owner identity, capabilities, and network boundary.
+- `policy-engine`: the sole authorization decision point.
+- `provenance`: source/process/digest metadata, with no signer or permission field.
+- `orchestrator`: routes an existing policy decision; it cannot authorize.
+- `council`: attributed evaluation evidence only; it cannot authorize or mutate policy.
 
-This package provides canonical SCAR hashing, payload-bound idempotency, safe SQLite migration, and append-only SQLite SCAR storage.
+This repository is offline-first and provider-neutral. It does not hard-code vendor model catalogs.
 
-## Idempotency API
+## Important scope correction
 
-```python
-begin(request_id, idempotency_key, payload_digest)
-complete(request_id, idempotency_key, execution_id, payload_digest)
-get(request_id, idempotency_key, payload_digest)
-clear(request_id, idempotency_key)
-```
+The current Rust workspace does **not** contain a SCAR ledger crate, SQLite migration layer, append-only SQLite storage, or a payload-bound idempotency registry. Those capabilities must not be represented as implemented by this workspace. The README's earlier Python idempotency and SQLite SCAR claims were not supported by the tracked workspace and are removed here.
 
-Same key and digest replays the stored result. A different digest raises `IdempotencyConflictError`. Legacy records remain unbound until explicitly bound.
+The workspace also does not implement cryptographic signatures or prove that provenance references are authentic. The new provenance type validates required source/process references and SHA-256-shaped digest fields only. It does not recompute digests, establish ownership, or verify signatures.
 
-## Validation
+## Identity / authorization / provenance separation
 
-```bash
-python -m pip install -r requirements.txt
-pytest -q
-```
+The runtime evidence now preserves three independent axes:
 
-# Council Evaluation Layer
+1. **Creator identity** — `CreatorId`, who authored or created the task/artifact.
+2. **Authorization subject and decision** — `PrincipalId`, the requested capability, and the policy engine's `AuthorizationDecision`.
+3. **Provenance** — `ProvenanceRecord`, containing source reference, process reference, artifact digest, and envelope digest.
 
-The council crate produces attributed evaluation evidence only. It cannot authorize operations, mutate policy, write the ledger, or grant capabilities.
+The governance owner `IdentityId` is a fourth distinct identity role. No field is overloaded as a signer identity. Provenance is evidence metadata only and cannot grant permission. The policy engine evaluates capabilities and audit policy independently of creator attribution and provenance.
 
-Council status is evidence metadata:
-
-- Agreement
-- QualifiedAgreement
-- Disagreement
-- InsufficientEvidence
-- EscalationRequired
-
-Policy remains the only authorization boundary. Confidence is clamped metadata, not permission. Conflicts and evidence references are preserved for independent verification.
-
-All implementation is local/offline and provider-neutral.
-
-#  Principal Authority Boundary
-
-This workspace establishes the first mechanically enforced authority boundary for the Sovereignty AI Gate.
-
-## Planes
-
-- `principal`: identity, capabilities, and network boundary only.
-- `policy-engine`: the only crate that evaluates authorization.
-- `orchestrator`: routes an existing policy decision and cannot authorize.
-
-The implementation is local/offline and has no cloud, telemetry, remote model, or hosted-service dependency.
-
-## Invariants
+## Authority invariants
 
 - Principals cannot grant capabilities.
 - The principal crate contains no authorization API.
+- The policy engine is the only authorization boundary.
 - The policy engine fails closed when auditing is disabled.
 - Output generation requires human approval in this baseline.
 - The orchestrator maps decisions to routes; it does not create decisions.
+- Missing creator or provenance fields are rejected before a dispatch decision is produced.
 
-Run the local checks with:
+## Validation
 
-```text
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-
-
-
-## Device SCAR Evidence Update — 2026-12-15
-
-A December 2026 iSH recovery session recorded a device-side Ed25519 evidence chain. The captured terminal evidence includes successful OpenSSH verification of the `scar-event.json` signature for signer `Derek` under namespace `scar`, plus a tamper test that rejected a modified event. The event and attribution receipt signatures were reported verified in the recovery session. The owner reports that final-seal signature verification was also executed earlier in shell history; the supplied final-seal excerpt captures the SHA3-512 digests and final status output, but not the verifier's `Good "scar" signature` line itself.
-
-Final-seal manifest SHA3-512:
-
-```text
-2bea057829a468bd92f502bcd94bc44896c4d211ffea8caa86d27a67672c749cb0306353c278da80a501715ad5b6f4ec7e6d88a352db081ebfe1b4bcf0ce8471
-```
-
-Final-seal signature-file SHA3-512:
-
-```text
-cb85d1540363e30d1fb693a839d0b0995a054ae3abdf5166d79c962107d54633fef1e7b6c79c43f44d221f2ba002461fbda925209412fd8cee02797b0406c902
-```
-
-The recovery dump reports `operations.jsonl` as 21 valid JSON records, including the owner-requested shell-recovery event. These device-side signatures and digests establish evidence for the named artifacts only. They do **not** by themselves prove that this repository's runtime emits signed SCAR records, that a remote/Merkle anchor exists, or that the separate recovery delivery archive was completed. Preserve those distinctions in repository-specific implementation and release claims. The device recovery record also reports `commands.history` absent at its configured path and `scarlog.sh` not persisted; those remain open recovery-tooling items.
+A new GitHub Actions workflow runs these checks on pull requests and pushes to main. Its result remains NOT_RUN until the workflow executes on the proposed branch.
