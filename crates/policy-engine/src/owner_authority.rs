@@ -446,7 +446,7 @@ mod tests {
         let engine = PolicyEngine::new("1.1");
         engine.authorize_with_owner_approval(&principal, &request, &context(), Some(&signed), &TestVerifier, &TestOwnerKeyRegistry, &guard).unwrap();
         assert_eq!(
-            engine.authorize_with_owner_approval(&principal, &request, &context(), Some(&signed), &TestVerifier, &guard),
+            engine.authorize_with_owner_approval(&principal, &request, &context(), Some(&signed), &TestVerifier, &TestOwnerKeyRegistry, &guard),
             Err(OwnerApprovalError::ReplayDetected)
         );
     }
@@ -463,7 +463,7 @@ mod tests {
         assert_eq!(
             PolicyEngine::new("1.1").authorize_with_owner_approval(
                 &principal, &request, &context(), Some(&approval(&request, OwnerDecision::Accept)),
-                &TestVerifier, &TestReplayGuard::default(),
+                &TestVerifier, &TestOwnerKeyRegistry, &TestReplayGuard::default(),
             ),
             Err(OwnerApprovalError::OwnerMismatch)
         );
