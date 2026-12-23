@@ -6,6 +6,7 @@ use crate::{AuthorizationDecision, DecisionEvidence};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthorizationRequest {
+    pub request_id: String,
     pub principal_id: PrincipalId,
     pub operation: Capability,
 }
@@ -64,6 +65,7 @@ impl PolicyEngine {
             .as_secs();
 
         Ok(DecisionEvidence {
+            request_id: request.request_id.clone(),
             decision,
             principal_id: principal.id.clone(),
             creator_id: context.creator_id.clone(),
@@ -71,6 +73,7 @@ impl PolicyEngine {
             policy_version: self.policy_version.clone(),
             rule: rule.to_string(),
             timestamp,
+            owner_approval: None,
         })
     }
 }
