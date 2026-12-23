@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from pathlib import Path
 
 from jsonschema import Draft202012Validator, FormatChecker
@@ -30,7 +31,7 @@ ALLOWED = {
 }
 
 
-def execution_permitted(event: dict) -> bool:
+def execution_permitted(event: dict, now: str = "2026-12-22T00:00:00Z") -> bool:
     auth = event["authorization"]
     identity = event["identity"]
     return (
@@ -41,6 +42,9 @@ def execution_permitted(event: dict) -> bool:
         and auth["capability_id"] is not None
         and bool(auth["scopes"])
         and auth["expires_at_utc"] is not None
+        and auth["audience"]
+        and auth["task_digest"] == event["payload_digest"]
+        and datetime.fromisoformat(auth["expires_at_utc"].replace("Z", "+00:00")) > datetime.fromisoformat(now.replace("Z", "+00:00"))
     )
 
 
@@ -77,6 +81,7 @@ def test_allow_requires_actor_binding_and_scope():
         "decision": "ALLOW", "authorization_id": "auth-1",
         "granted_to_identity_id": "some-other-identity",
         "capability_id": "inference", "scopes": ["model.inference"],
+        "audience": "lifecycle-contract-test", "task_digest": candidate["payload_digest"],
         "expires_at_utc": "2099-01-01T00:00:00Z",
     })
     assert execution_permitted(candidate) is False
@@ -108,3 +113,24 @@ def test_transition_graph_rejects_deny_to_execution():
     assert "EXECUTION_STARTED" not in ALLOWED["QUARANTINED"]
     assert "EXECUTION_STARTED" not in ALLOWED["HUMAN_REVIEW"]
     assert "QUARANTINED" in ALLOWED["HYDRATED"]
+
+def test_task_digest_and_expiry_are_bound():
+    candidate = json.loads(json.dumps(FIXTURE))
+    candidate["lifecycle_state"] = "RUNTIME_ALLOWED"
+    candidate["authorization"].update({
+        "decision": "ALLOW", "authorization_id": "auth-2",
+        "granted_to_identity_id": candidate["identity"]["identity_id"],
+        "capability_id": "inference", "scopes": ["model.inference"],
+        "audience": "lifecycle-contract-test", "task_digest": candidate["payload_digest"],
+        "expires_at_utc": "2026-12-23T00:00:00Z",
+    })
+    assert execution_permitted(candidate, "2026-12-22T00:00:00Z") is True
+    assert execution_permitted(candidate, "2026-12-24T00:00:00Z") is False
+    candidate["authorization"]["task_digest"] = "sha256:" + "f" * 64
+    assert execution_permitted(candidate, "2026-12-22T00:00:00Z") is False
+
+
+def test_illegal_lifecycle_transitions_are_rejected():
+    assert "EXECUTION_STARTED" not in ALLOWED["QUARANTINED"]
+    assert "EXECUTION_STARTED" not in ALLOWED["HUMAN_REVIEW"]
+    assert "ROUTED" in ALLOWED["HYDRATED"]
