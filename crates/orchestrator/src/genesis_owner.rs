@@ -7,7 +7,6 @@ use policy_engine::{
     OwnerKeyRegistry, OwnerReplayGuard, PolicyEngine,
 };
 use principal::{Capability, CapabilityAction, Principal};
-use provenance::ProvenanceRecord;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GenesisOwnerApprovalError<E, K, R> {
@@ -84,12 +83,11 @@ mod tests {
     use super::*;
     use crate::genesis::genesis_request_digest;
     use evidence_contract::{SignatureProof, SignaturePurpose};
-    use policy_engine::{OwnerDecision, OwnerReplayGuard};
+    use policy_engine::OwnerDecision;
     use principal::{
-        Capability, CapabilityAction, CreatorId, IdentityId, NetworkBoundary, PrincipalId,
-        PrincipalType, Role, RuntimeVersion,
+        CreatorId, IdentityId, NetworkBoundary, PrincipalId, PrincipalType, Role, RuntimeVersion,
     };
-    use provenance::{ArtifactDigest, EnvelopeDigest, ProcessRef, ProvenanceRecord, SourceRef};
+    use provenance::{ArtifactDigest, EnvelopeDigest, ProcessRef, SourceRef};
     use std::cell::RefCell;
     use std::time::{SystemTime, UNIX_EPOCH};
 
