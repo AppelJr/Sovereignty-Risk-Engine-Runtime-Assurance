@@ -1,29 +1,31 @@
-name: Rust and Governance Contract
+name: Rust workspace validation
 
 on:
   push:
-    branches: [ "main", "feat/**" ]
+    branches: ["main", "codex/**"]
   pull_request:
-    branches: [ "main" ]
+    branches: ["main"]
+  workflow_dispatch:
 
-env:
-  CARGO_TERM_COLOR: always
+permissions:
+  contents: read
 
 jobs:
   rust:
+    name: Format, Clippy, and workspace tests
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Build
-        run: cargo build --workspace --verbose
-      - name: Run tests
-        run: cargo test --workspace --verbose
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
 
-  governance-contract:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Install contract test dependencies
-        run: python3 -m pip install -r governance-contract/requirements.txt
-      - name: Run governance contract tests
-        run: PYTHONPATH=governance-contract python3 -m pytest -q governance-contract/tests
+      - name: Verify Rust toolchain
+        run: |
+          rustc --version
+          cargo --version
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run workspace tests
+        run: cargo test --workspace

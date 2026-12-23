@@ -1,4 +1,5 @@
-use principal::{Capability, Principal, PrincipalId};
+use principal::{Capability, CreatorId, Principal, PrincipalId};
+use provenance::{ProvenanceError, ProvenanceRecord};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::{AuthorizationDecision, DecisionEvidence};
@@ -9,12 +10,42 @@ pub struct AuthorizationRequest {
     pub operation: Capability,
 }
 
-pub struct PolicyEngine { policy_version: String }
+/// Attribution and provenance are required evidence inputs, but neither grants
+/// permission. The policy decision is derived only from the authenticated
+/// principal, its capabilities, and the policy rules.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuthorizationContext {
+    pub creator_id: CreatorId,
+    pub provenance: ProvenanceRecord,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AuthorizationContextError {
+    MissingCreator,
+    InvalidProvenance(ProvenanceError),
+}
+
+pub struct PolicyEngine {
+    policy_version: String,
+}
 
 impl PolicyEngine {
-    pub fn new(policy_version: impl Into<String>) -> Self { Self { policy_version: policy_version.into() } }
+    pub fn new(policy_version: impl Into<String>) -> Self {
+        Self { policy_version: policy_version.into() }
+    }
 
-    pub fn authorize(&self, principal: &Principal, request: &AuthorizationRequest) -> DecisionEvidence {
+    pub fn authorize(
+        &self,
+        principal: &Principal,
+        request: &AuthorizationRequest,
+        context: &AuthorizationContext,
+    ) -> Result<DecisionEvidence, AuthorizationContextError> {
+        if context.creator_id.0.trim().is_empty() {
+            return Err(AuthorizationContextError::MissingCreator);
+        }
+        context.provenance.validate()
+            .map_err(AuthorizationContextError::InvalidProvenance)?;
+
         let (decision, rule) = if principal.id != request.principal_id {
             (AuthorizationDecision::Denied, "principal-mismatch")
         } else if !principal.audit_enabled {
@@ -27,12 +58,19 @@ impl PolicyEngine {
             (AuthorizationDecision::Denied, "capability-or-scope-mismatch")
         };
 
-        DecisionEvidence {
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+
+        Ok(DecisionEvidence {
             decision,
             principal_id: principal.id.clone(),
+            creator_id: context.creator_id.clone(),
+            provenance: context.provenance.clone(),
             policy_version: self.policy_version.clone(),
             rule: rule.to_string(),
-            timestamp: SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs(),
-        }
+            timestamp,
+        })
     }
 }
