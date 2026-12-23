@@ -27,6 +27,7 @@ pub struct OwnerApproval {
     pub principal_id: PrincipalId,
     pub request_id: String,
     pub decision_id: String,
+    pub policy_version: String,
     pub operation: String,
     pub scope: String,
     pub decision: OwnerDecision,
@@ -45,6 +46,7 @@ impl OwnerApproval {
             &self.principal_id.0,
             &self.request_id,
             &self.decision_id,
+            &self.policy_version,
             &self.operation,
             &self.scope,
             self.decision.as_str(),
@@ -59,6 +61,7 @@ impl OwnerApproval {
 pub struct OwnerApprovalEvidence {
     pub authority_id: IdentityId,
     pub decision_id: String,
+    pub policy_version: String,
     pub primary_key_id: String,
     pub companion_key_id: String,
     pub expires_at_epoch: u64,
@@ -72,6 +75,7 @@ pub enum OwnerApprovalError<E, K, R> {
     OwnerMismatch,
     PrincipalMismatch,
     RequestMismatch,
+    PolicyVersionMismatch,
     OperationMismatch,
     NotYetValid,
     Expired,
@@ -154,6 +158,9 @@ impl PolicyEngine {
         if approval.request_id != request.request_id {
             return Err(OwnerApprovalError::RequestMismatch);
         }
+        if approval.policy_version != evidence.policy_version {
+            return Err(OwnerApprovalError::PolicyVersionMismatch);
+        }
         let expected_operation = capability_action_name(&request.operation.action);
         if approval.operation != expected_operation
             || approval.scope != request.operation.scope.0
@@ -233,6 +240,7 @@ impl PolicyEngine {
         evidence.owner_approval = Some(OwnerApprovalEvidence {
             authority_id: approval.authority_id.clone(),
             decision_id: approval.decision_id.clone(),
+            policy_version: approval.policy_version.clone(),
             primary_key_id: approval.primary_signature.key_id.clone(),
             companion_key_id: approval.companion_signature.key_id.clone(),
             expires_at_epoch: approval.expires_at_epoch,
@@ -376,6 +384,7 @@ mod tests {
             principal_id: request.principal_id.clone(),
             request_id: request.request_id.clone(),
             decision_id: "owner-decision-0001".into(),
+            policy_version: "1.1".into(),
             operation: capability_action_name(&request.operation.action).into(),
             scope: request.operation.scope.0.clone(),
             decision,
