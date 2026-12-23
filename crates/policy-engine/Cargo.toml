@@ -6,3 +6,4 @@ edition = "2021"
 [dependencies]
 principal = { path = "../principal" }
 provenance = { path = "../provenance" }
+evidence-contract = { path = "../evidence-contract" }
