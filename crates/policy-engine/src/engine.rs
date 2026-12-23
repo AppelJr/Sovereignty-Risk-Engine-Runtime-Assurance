@@ -22,6 +22,7 @@ pub struct AuthorizationContext {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AuthorizationContextError {
+    MissingRequestId,
     MissingCreator,
     InvalidProvenance(ProvenanceError),
 }
@@ -41,6 +42,9 @@ impl PolicyEngine {
         request: &AuthorizationRequest,
         context: &AuthorizationContext,
     ) -> Result<DecisionEvidence, AuthorizationContextError> {
+        if request.request_id.trim().is_empty() {
+            return Err(AuthorizationContextError::MissingRequestId);
+        }
         if context.creator_id.0.trim().is_empty() {
             return Err(AuthorizationContextError::MissingCreator);
         }
