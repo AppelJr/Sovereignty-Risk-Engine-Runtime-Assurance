@@ -8,6 +8,7 @@ use provenance::ProvenanceRecord;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecisionEvidence {
     pub request_id: String,
+    pub request_digest: String,
     pub decision: AuthorizationDecision,
     pub principal_id: PrincipalId,
     pub creator_id: CreatorId,
