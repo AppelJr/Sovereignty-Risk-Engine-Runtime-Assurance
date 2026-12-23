@@ -6,4 +6,4 @@ pub mod owner_authority;
 pub use decision::AuthorizationDecision;
 pub use engine::{AuthorizationContext, AuthorizationContextError, AuthorizationRequest, PolicyEngine};
 pub use evidence::DecisionEvidence;
-pub use owner_authority::{OwnerApproval, OwnerApprovalError, OwnerApprovalEvidence, OwnerDecision, OwnerReplayGuard};
+pub use owner_authority::{OwnerApproval, OwnerApprovalError, OwnerApprovalEvidence, OwnerDecision, OwnerKeyRegistry, OwnerReplayGuard};
