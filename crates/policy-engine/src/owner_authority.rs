@@ -26,7 +26,9 @@ pub struct OwnerApproval {
     pub authority_id: IdentityId,
     pub principal_id: PrincipalId,
     pub request_id: String,
+    pub request_digest: String,
     pub decision_id: String,
+    pub request_digest: String,
     pub policy_version: String,
     pub operation: String,
     pub scope: String,
@@ -47,6 +49,7 @@ impl OwnerApproval {
             &self.authority_id.0,
             &self.principal_id.0,
             &self.request_id,
+            &self.request_digest,
             &self.decision_id,
             &self.policy_version,
             &self.operation,
@@ -160,6 +163,9 @@ impl PolicyEngine {
         if approval.request_id != request.request_id {
             return Err(OwnerApprovalError::RequestMismatch);
         }
+        if approval.request_digest != request.request_digest {
+            return Err(OwnerApprovalError::RequestMismatch);
+        }
         if approval.policy_version != evidence.policy_version {
             return Err(OwnerApprovalError::PolicyVersionMismatch);
         }
@@ -242,6 +248,7 @@ impl PolicyEngine {
         evidence.owner_approval = Some(OwnerApprovalEvidence {
             authority_id: approval.authority_id.clone(),
             decision_id: approval.decision_id.clone(),
+            request_digest: approval.request_digest.clone(),
             policy_version: approval.policy_version.clone(),
             primary_key_id: approval.primary_signature.key_id.clone(),
             companion_key_id: approval.companion_signature.key_id.clone(),
@@ -383,6 +390,7 @@ mod tests {
             authority_id: IdentityId("human-owner:root".into()),
             principal_id: request.principal_id.clone(),
             request_id: request.request_id.clone(),
+            request_digest: request.request_digest.clone(),
             decision_id: "owner-decision-0001".into(),
             policy_version: "1.1".into(),
             operation: capability_action_name(&request.operation.action).into(),
