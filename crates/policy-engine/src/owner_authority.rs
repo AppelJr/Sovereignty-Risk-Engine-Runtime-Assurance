@@ -436,7 +436,7 @@ mod tests {
         };
         let result = PolicyEngine::new("1.1").authorize_with_owner_approval(
             &principal, &request, &context(), Some(&approval(&request, OwnerDecision::Deny)),
-            &TestVerifier, &TestReplayGuard::default(),
+            &TestVerifier, &TestOwnerKeyRegistry, &TestReplayGuard::default(),
         ).unwrap();
         assert_eq!(result.decision, AuthorizationDecision::Denied);
         assert_eq!(result.rule, "owner-signed-deny");
@@ -489,7 +489,7 @@ mod tests {
         };
         let result = PolicyEngine::new("1.1").authorize_with_owner_approval(
             &principal, &request, &context(), Some(&approval(&request, OwnerDecision::Accept)),
-            &TestVerifier, &TestReplayGuard::default(),
+            &TestVerifier, &TestOwnerKeyRegistry, &TestReplayGuard::default(),
         ).unwrap();
         assert_eq!(result.decision, AuthorizationDecision::Denied);
         assert_eq!(result.rule, "audit-required");
@@ -507,7 +507,7 @@ mod tests {
         signed.scope = "workspace/*".into();
         assert_eq!(
             PolicyEngine::new("1.1").authorize_with_owner_approval(
-                &principal, &request, &context(), Some(&signed), &TestVerifier, &TestReplayGuard::default(),
+                &principal, &request, &context(), Some(&signed), &TestVerifier, &TestOwnerKeyRegistry, &TestReplayGuard::default(),
             ),
             Err(OwnerApprovalError::OperationMismatch)
         );
