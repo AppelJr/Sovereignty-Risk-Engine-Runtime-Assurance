@@ -7,6 +7,7 @@ use crate::{AuthorizationDecision, DecisionEvidence};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthorizationRequest {
     pub request_id: String,
+    pub request_digest: String,
     pub principal_id: PrincipalId,
     pub operation: Capability,
 }
@@ -23,6 +24,7 @@ pub struct AuthorizationContext {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AuthorizationContextError {
     MissingRequestId,
+    MissingRequestDigest,
     MissingCreator,
     InvalidProvenance(ProvenanceError),
 }
@@ -44,6 +46,9 @@ impl PolicyEngine {
     ) -> Result<DecisionEvidence, AuthorizationContextError> {
         if request.request_id.trim().is_empty() {
             return Err(AuthorizationContextError::MissingRequestId);
+        }
+        if !valid_blake3_digest(&request.request_digest) {
+            return Err(AuthorizationContextError::MissingRequestDigest);
         }
         if context.creator_id.0.trim().is_empty() {
             return Err(AuthorizationContextError::MissingCreator);
@@ -70,6 +75,7 @@ impl PolicyEngine {
 
         Ok(DecisionEvidence {
             request_id: request.request_id.clone(),
+            request_digest: request.request_digest.clone(),
             decision,
             principal_id: principal.id.clone(),
             creator_id: context.creator_id.clone(),
@@ -80,4 +86,10 @@ impl PolicyEngine {
             owner_approval: None,
         })
     }
+}
+
+
+fn valid_blake3_digest(value: &str) -> bool {
+    let Some(hex) = value.strip_prefix("blake3:") else { return false };
+    hex.len() == 64 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
