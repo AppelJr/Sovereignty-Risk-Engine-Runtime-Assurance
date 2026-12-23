@@ -28,7 +28,6 @@ pub struct OwnerApproval {
     pub request_id: String,
     pub request_digest: String,
     pub decision_id: String,
-    pub request_digest: String,
     pub policy_version: String,
     pub operation: String,
     pub scope: String,
@@ -66,6 +65,7 @@ impl OwnerApproval {
 pub struct OwnerApprovalEvidence {
     pub authority_id: IdentityId,
     pub decision_id: String,
+    pub request_digest: String,
     pub policy_version: String,
     pub primary_key_id: String,
     pub companion_key_id: String,
