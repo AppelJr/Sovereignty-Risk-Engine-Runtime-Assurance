@@ -40,6 +40,8 @@ pub struct OwnerApproval {
 
 impl OwnerApproval {
     pub fn signing_message(&self) -> Vec<u8> {
+        let issued_at = self.issued_at_epoch.to_string();
+        let expires_at = self.expires_at_epoch.to_string();
         frame(&[
             "SOVEREIGNTY-OWNER-APPROVAL-V1",
             &self.authority_id.0,
@@ -50,8 +52,8 @@ impl OwnerApproval {
             &self.operation,
             &self.scope,
             self.decision.as_str(),
-            &self.issued_at_epoch.to_string(),
-            &self.expires_at_epoch.to_string(),
+            &issued_at,
+            &expires_at,
             &self.nonce,
         ])
     }
@@ -493,6 +495,63 @@ mod tests {
         ).unwrap();
         assert_eq!(result.decision, AuthorizationDecision::Denied);
         assert_eq!(result.rule, "audit-required");
+    }
+
+    #[test]
+    fn policy_version_mismatch_is_rejected() {
+        let principal = principal();
+        let request = AuthorizationRequest {
+            request_id: "request-policy-version".into(),
+            principal_id: principal.id.clone(),
+            operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
+        };
+        let signed = approval(&request, OwnerDecision::Accept);
+        assert_eq!(
+            PolicyEngine::new("1.2").authorize_with_owner_approval(
+                &principal, &request, &context(), Some(&signed), &TestVerifier,
+                &TestOwnerKeyRegistry, &TestReplayGuard::default(),
+            ),
+            Err(OwnerApprovalError::PolicyVersionMismatch)
+        );
+    }
+
+    #[test]
+    fn unregistered_owner_key_is_rejected() {
+        let principal = principal();
+        let request = AuthorizationRequest {
+            request_id: "request-unregistered-key".into(),
+            principal_id: principal.id.clone(),
+            operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
+        };
+        let mut signed = approval(&request, OwnerDecision::Accept);
+        signed.primary_signature.key_id = "unregistered-key".into();
+        signed.primary_signature.signature = "signed:unregistered-key".into();
+        assert_eq!(
+            PolicyEngine::new("1.1").authorize_with_owner_approval(
+                &principal, &request, &context(), Some(&signed), &TestVerifier,
+                &TestOwnerKeyRegistry, &TestReplayGuard::default(),
+            ),
+            Err(OwnerApprovalError::UntrustedOwnerKey)
+        );
+    }
+
+    #[test]
+    fn expired_owner_approval_is_rejected() {
+        let principal = principal();
+        let request = AuthorizationRequest {
+            request_id: "request-expired".into(),
+            principal_id: principal.id.clone(),
+            operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
+        };
+        let mut signed = approval(&request, OwnerDecision::Accept);
+        signed.expires_at_epoch = signed.issued_at_epoch;
+        assert_eq!(
+            PolicyEngine::new("1.1").authorize_with_owner_approval(
+                &principal, &request, &context(), Some(&signed), &TestVerifier,
+                &TestOwnerKeyRegistry, &TestReplayGuard::default(),
+            ),
+            Err(OwnerApprovalError::Expired)
+        );
     }
 
     #[test]
