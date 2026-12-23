@@ -10,7 +10,7 @@ An owner approval is an explicit, signed, one-request decision. It is not inferr
 
 - owner `authority_id`
 - exact `principal_id`
-- exact `request_id`
+- exact `request_id` and canonical `blake3:` request digest over the complete task/provenance envelope
 - unique `decision_id`
 - exact `policy_version`
 - exact capability action and scope
@@ -20,7 +20,7 @@ An owner approval is an explicit, signed, one-request decision. It is not inferr
 - primary ML-DSA-87 signature proof
 - companion Ed25519 signature proof
 
-The signed message is length-prefixed and domain-separated with `SOVEREIGNTY-OWNER-APPROVAL-V1`. It binds every field above. Scope matching is exact; wildcard expansion is rejected.
+The signed message is length-prefixed and domain-separated with `SOVEREIGNTY-OWNER-APPROVAL-V1`. It binds every field above, including the full BLAKE3 request digest. Genesis computes that digest over task ID, requester, creator, intent, scope, source/process provenance, artifact digest, and envelope digest. Scope matching is exact; wildcard expansion is rejected.
 
 ## Verification sequence
 
