@@ -66,7 +66,7 @@ pub struct OwnerApprovalEvidence {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum OwnerApprovalError<E, R> {
+pub enum OwnerApprovalError<E, K, R> {
     Context(AuthorizationContextError),
     Malformed(&'static str),
     OwnerMismatch,
@@ -77,12 +77,26 @@ pub enum OwnerApprovalError<E, R> {
     Expired,
     PrimarySignature(E),
     CompanionSignature(E),
+    OwnerKeyRegistry(K),
+    UntrustedOwnerKey,
     ReplayStore(R),
     ReplayDetected,
 }
 
 /// Production implementations must use durable, atomic, owner-scoped nonce
 /// consumption. An in-memory implementation is suitable only for tests.
+pub trait OwnerKeyRegistry {
+    type Error;
+
+    fn is_active_owner_key(
+        &self,
+        authority_id: &IdentityId,
+        key_id: &str,
+        algorithm: &str,
+        now_epoch: u64,
+    ) -> Result<bool, Self::Error>;
+}
+
 pub trait OwnerReplayGuard {
     type Error;
 
@@ -98,17 +112,19 @@ impl PolicyEngine {
     /// Apply a signed human-owner ACCEPT/DENY to an exact pending or
     /// capability-mismatch request. It cannot override principal mismatch or
     /// audit-required policy. Both ML-DSA-87 and Ed25519 proofs are mandatory.
-    pub fn authorize_with_owner_approval<V, R>(
+    pub fn authorize_with_owner_approval<V, K, R>(
         &self,
         principal: &Principal,
         request: &AuthorizationRequest,
         context: &crate::AuthorizationContext,
         approval: Option<&OwnerApproval>,
         verifier: &V,
+        key_registry: &K,
         replay_guard: &R,
-    ) -> Result<DecisionEvidence, OwnerApprovalError<V::Error, R::Error>>
+    ) -> Result<DecisionEvidence, OwnerApprovalError<V::Error, K::Error, R::Error>>
     where
         V: SignatureVerifier,
+        K: OwnerKeyRegistry,
         R: OwnerReplayGuard,
     {
         let mut evidence = self
@@ -173,6 +189,15 @@ impl PolicyEngine {
             return Err(OwnerApprovalError::Malformed("PQC and companion proofs must be distinct"));
         }
 
+        for proof in [&approval.primary_signature, &approval.companion_signature] {
+            let trusted = key_registry
+                .is_active_owner_key(&approval.authority_id, &proof.key_id, &proof.algorithm, now)
+                .map_err(OwnerApprovalError::OwnerKeyRegistry)?;
+            if !trusted {
+                return Err(OwnerApprovalError::UntrustedOwnerKey);
+            }
+        }
+
         let message = approval.signing_message();
         verifier
             .verify(
@@ -217,10 +242,10 @@ impl PolicyEngine {
     }
 }
 
-fn validate_proof<E, R>(
+fn validate_proof<E, K, R>(
     proof: &SignatureProof,
     expected_algorithm: &'static str,
-) -> Result<(), OwnerApprovalError<E, R>> {
+) -> Result<(), OwnerApprovalError<E, K, R>> {
     if proof.algorithm != expected_algorithm {
         return Err(OwnerApprovalError::Malformed("unexpected signature algorithm"));
     }
@@ -281,6 +306,22 @@ mod tests {
                 return Err("signature mismatch");
             }
             Ok(())
+        }
+    }
+
+    struct TestOwnerKeyRegistry;
+    impl OwnerKeyRegistry for TestOwnerKeyRegistry {
+        type Error = &'static str;
+        fn is_active_owner_key(
+            &self,
+            authority_id: &IdentityId,
+            key_id: &str,
+            algorithm: &str,
+            _now_epoch: u64,
+        ) -> Result<bool, Self::Error> {
+            Ok(authority_id.0 == "human-owner:root"
+                && ((key_id == "owner-mldsa87-key" && algorithm == "ML-DSA-87")
+                    || (key_id == "owner-ed25519-key" && algorithm == "Ed25519")))
         }
     }
 
@@ -366,7 +407,7 @@ mod tests {
         };
         let result = PolicyEngine::new("1.1").authorize_with_owner_approval(
             &principal, &request, &context(), Some(&approval(&request, OwnerDecision::Accept)),
-            &TestVerifier, &TestReplayGuard::default(),
+            &TestVerifier, &TestOwnerKeyRegistry, &TestReplayGuard::default(),
         ).unwrap();
         assert_eq!(result.decision, AuthorizationDecision::Allowed);
         assert_eq!(result.rule, "owner-signed-accept");
@@ -403,7 +444,7 @@ mod tests {
         let signed = approval(&request, OwnerDecision::Accept);
         let guard = TestReplayGuard::default();
         let engine = PolicyEngine::new("1.1");
-        engine.authorize_with_owner_approval(&principal, &request, &context(), Some(&signed), &TestVerifier, &guard).unwrap();
+        engine.authorize_with_owner_approval(&principal, &request, &context(), Some(&signed), &TestVerifier, &TestOwnerKeyRegistry, &guard).unwrap();
         assert_eq!(
             engine.authorize_with_owner_approval(&principal, &request, &context(), Some(&signed), &TestVerifier, &guard),
             Err(OwnerApprovalError::ReplayDetected)
