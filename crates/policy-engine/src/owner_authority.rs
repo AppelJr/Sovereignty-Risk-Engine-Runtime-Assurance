@@ -291,11 +291,9 @@ fn frame(parts: &[&str]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{AuthorizationContext, AuthorizationRequest, PolicyEngine};
-    use evidence_contract::{SignatureProof, SignaturePurpose};
+    use crate::AuthorizationContext;
     use principal::{
-        Capability, CapabilityAction, CreatorId, IdentityId, NetworkBoundary, Principal,
-        PrincipalId, PrincipalType, Role, RuntimeVersion,
+        Capability, CapabilityAction, CreatorId, NetworkBoundary, PrincipalType, Role, RuntimeVersion,
     };
     use provenance::{ArtifactDigest, EnvelopeDigest, ProcessRef, ProvenanceRecord, SourceRef};
     use std::cell::RefCell;
