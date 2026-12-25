@@ -33,7 +33,7 @@ pub struct RiskAssessmentEngine {
     policy_version: String,
 }
 
-impl PolicyEngine {
+impl RiskAssessmentEngine {
     pub fn new(policy_version: impl Into<String>) -> Self {
         Self { policy_version: policy_version.into() }
     }
@@ -41,31 +41,31 @@ impl PolicyEngine {
     pub fn assess(
         &self,
         principal: &Principal,
-        request: &AuthorizationRequest,
-        context: &AuthorizationContext,
-    ) -> Result<RiskAssessmentEvidence, AuthorizationContextError> {
+        request: &RiskAssessmentRequest,
+        context: &RiskAssessmentContext,
+    ) -> Result<RiskAssessmentEvidence, RiskAssessmentContextError> {
         if request.request_id.trim().is_empty() {
-            return Err(AuthorizationContextError::MissingRequestId);
+            return Err(RiskAssessmentContextError::MissingRequestId);
         }
         if !valid_blake3_digest(&request.request_digest) {
-            return Err(AuthorizationContextError::MissingRequestDigest);
+            return Err(RiskAssessmentContextError::MissingRequestDigest);
         }
         if context.creator_id.0.trim().is_empty() {
-            return Err(AuthorizationContextError::MissingCreator);
+            return Err(RiskAssessmentContextError::MissingCreator);
         }
         context.provenance.validate()
-            .map_err(AuthorizationContextError::InvalidProvenance)?;
+            .map_err(RiskAssessmentContextError::InvalidProvenance)?;
 
         let (status, rule) = if principal.id != request.principal_id {
             (RiskAssessmentStatus::RiskFlag, "principal-mismatch")
         } else if !principal.audit_enabled {
-            (AuthorizationDecision::Denied, "audit-required")
+            (RiskAssessmentStatus::RiskFlag, "audit-required")
         } else if matches!(request.operation.action, principal::CapabilityAction::GenerateOutput) {
             (RiskAssessmentStatus::HumanApprovalRequired, "human-approval-required")
         } else if principal.has_capability(&request.operation, SystemTime::now()) {
             (RiskAssessmentStatus::NoRiskFlag, "scoped-capability-match")
         } else {
-            (AuthorizationDecision::Denied, "capability-or-scope-mismatch")
+            (RiskAssessmentStatus::RiskFlag, "capability-or-scope-mismatch")
         };
 
         let timestamp = SystemTime::now()
@@ -73,7 +73,7 @@ impl PolicyEngine {
             .unwrap_or_default()
             .as_secs();
 
-        Ok(DecisionEvidence {
+        Ok(RiskAssessmentEvidence {
             request_id: request.request_id.clone(),
             request_digest: request.request_digest.clone(),
             status,
