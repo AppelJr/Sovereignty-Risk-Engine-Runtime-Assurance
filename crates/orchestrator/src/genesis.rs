@@ -84,7 +84,7 @@ pub fn genesis_request_digest(task: &GenesisTaskRef) -> String {
 }
 
 pub(crate) fn valid_task_digest(value: &str) -> bool {
-    let Some(hex) = value.strip_prefix("blake3:") else { return false };
+    let hex = value;
     hex.len() == 128 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
@@ -123,7 +123,7 @@ mod tests {
             intent: "analyze repository".into(),
             target: "repo://Sovereignty-0ne/GitSovereign".into(),
             scope: "repository/read".into(),
-            task_digest: format!("blake3:{}", "a".repeat(128)),
+            task_digest: "a".repeat(128),
             provenance: provenance(),
         }
     }
@@ -207,10 +207,10 @@ mod tests {
     fn adapter_preserves_the_exact_genesis_v3_digest() {
         let original = task();
         let mut changed = task();
-        changed.task_digest = format!("blake3:{}", "b".repeat(128));
+        changed.task_digest = "b".repeat(128);
         assert_eq!(genesis_request_digest(&original), original.task_digest);
         assert_ne!(genesis_request_digest(&original), genesis_request_digest(&changed));
-        assert_eq!(genesis_request_digest(&original).len(), 135);
+        assert_eq!(genesis_request_digest(&original).len(), 128);
     }
     #[test]
     fn scope_mismatch_returns_risk_flag_for_gate() {
