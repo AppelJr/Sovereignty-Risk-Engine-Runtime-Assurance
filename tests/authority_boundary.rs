@@ -37,7 +37,7 @@ mod tests {
         let value = principal();
         let request = RiskAssessmentRequest {
             request_id: "request-1".into(),
-            request_digest: format!("blake3:{}", "a".repeat(128)),
+            request_digest: "a".repeat(128),
             target_id: "workspace/project-a".into(),
             principal_id: value.id.clone(),
             operation: Capability::new(CapabilityAction::Analyze, "workspace/project-a"),
@@ -53,7 +53,7 @@ mod tests {
         let value = principal();
         let request = RiskAssessmentRequest {
             request_id: "request-output".into(),
-            request_digest: format!("blake3:{}", "b".repeat(128)),
+            request_digest: "b".repeat(128),
             target_id: "workspace/project-a".into(),
             principal_id: value.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/project-a"),
@@ -80,7 +80,7 @@ mod tests {
         value.audit_enabled = false;
         let request = RiskAssessmentRequest {
             request_id: "request-disabled-audit".into(),
-            request_digest: format!("blake3:{}", "c".repeat(128)),
+            request_digest: "c".repeat(128),
             target_id: "workspace/project-a".into(),
             principal_id: value.id.clone(),
             operation: Capability::new(CapabilityAction::Analyze, "workspace/project-a"),
