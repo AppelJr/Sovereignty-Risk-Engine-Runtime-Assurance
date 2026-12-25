@@ -246,6 +246,8 @@ mod tests {
         let signed = approval(&original);
         let mut changed = original;
         changed.intent = "different task intent".into();
+        // Genesis recomputes its BLAKE3-512 envelope digest when intent changes.
+        changed.task_digest = "c".repeat(128);
         let result = assess_genesis_task_with_owner_approval(
             &RiskAssessmentEngine::new("parallel-12-test"),
             &principal(),
