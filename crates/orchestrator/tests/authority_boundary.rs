@@ -24,7 +24,7 @@ mod tests {
     }
 
     fn context() -> RiskAssessmentContext {
-        AuthorizationContext {
+        RiskAssessmentContext {
             creator_id: CreatorId("human-owner".into()),
             provenance: provenance::ProvenanceRecord {
                 source_ref: provenance::SourceRef("source:owner-request".into()),
@@ -54,14 +54,14 @@ mod tests {
     #[test]
     fn missing_request_id_is_rejected() {
         let value = principal();
-        let request = AuthorizationRequest {
+        let request = RiskAssessmentRequest {
             request_id: " ".into(),
             request_digest: format!("blake3:{}", "d".repeat(64)),
             principal_id: value.id.clone(),
             operation: Capability::new(CapabilityAction::Analyze, "workspace/project-a"),
         };
         assert_eq!(
-            PolicyEngine::new("1.0").authorize(&value, &request, &context()),
+            RiskAssessmentEngine::new("1.0").assess(&value, &request, &context()),
             Err(RiskAssessmentContextError::MissingRequestId)
         );
     }
@@ -69,28 +69,28 @@ mod tests {
     #[test]
     fn scope_mismatch_is_denied() {
         let value = principal();
-        let request = AuthorizationRequest {
+        let request = RiskAssessmentRequest {
             request_id: "request-analyze-b".into(),
             request_digest: format!("blake3:{}", "b".repeat(64)),
             principal_id: value.id.clone(),
             operation: Capability::new(CapabilityAction::Analyze, "workspace/project-b"),
         };
-        let evidence = PolicyEngine::new("1.0").authorize(&value, &request, &context()).unwrap();
+        let evidence = RiskAssessmentEngine::new("1.0").assess(&value, &request, &context()).unwrap();
 
-        assert_eq!(evidence.decision, RiskAssessmentStatus::RiskFlag);
+        assert_eq!(evidence.status, RiskAssessmentStatus::RiskFlag);
     }
 
     #[test]
     fn output_requires_human_approval() {
         let value = principal();
-        let request = AuthorizationRequest {
+        let request = RiskAssessmentRequest {
             request_id: "request-generate-a".into(),
             request_digest: format!("blake3:{}", "c".repeat(64)),
             principal_id: value.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/project-a"),
         };
         assert_eq!(
-            PolicyEngine::new("1.0").authorize(&value, &request, &context()).unwrap().decision,
+            RiskAssessmentEngine::new("1.0").assess(&value, &request, &context()).unwrap().decision,
             RiskAssessmentStatus::HumanApprovalRequired
         );
     }
@@ -98,11 +98,15 @@ mod tests {
     #[test]
     fn orchestrator_routes_without_authorizing() {
         assert_eq!(
-            LocalOrchestrator::route(AuthorizationDecision::Denied),
+            LocalOrchestrator::route(RiskAssessmentStatus::NoRiskFlag),
+            Route::ContinueToGate
+        );
+        assert_eq!(
+            LocalOrchestrator::route(RiskAssessmentStatus::RiskFlag),
             Route::Reject
         );
         assert_eq!(
-            LocalOrchestrator::route(AuthorizationDecision::HumanApprovalRequired),
+            LocalOrchestrator::route(RiskAssessmentStatus::HumanApprovalRequired),
             Route::Escalate
         );
     }
