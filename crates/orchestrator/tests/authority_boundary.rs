@@ -90,7 +90,7 @@ mod tests {
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/project-a"),
         };
         assert_eq!(
-            RiskAssessmentEngine::new("1.0").assess(&value, &request, &context()).unwrap().decision,
+            RiskAssessmentEngine::new("1.0").assess(&value, &request, &context()).unwrap().status,
             RiskAssessmentStatus::HumanApprovalRequired
         );
     }
