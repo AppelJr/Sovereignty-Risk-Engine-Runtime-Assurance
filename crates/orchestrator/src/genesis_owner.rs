@@ -215,9 +215,9 @@ mod tests {
     }
 
     #[test]
-    fn signed_owner_accept_is_connected_to_genesis_dispatch() {
+    fn signed_owner_accept_is_verified_evidence_handed_to_gate() {
         let task = task();
-        let result = evaluate_genesis_task_with_owner_approval(
+        let result = assess_genesis_task_with_owner_approval(
             &RiskAssessmentEngine::new("parallel-12-test"),
             &principal(),
             &task,
@@ -239,7 +239,7 @@ mod tests {
         let signed = approval(&original);
         let mut changed = original;
         changed.intent = "different task intent".into();
-        let result = evaluate_genesis_task_with_owner_approval(
+        let result = assess_genesis_task_with_owner_approval(
             &RiskAssessmentEngine::new("parallel-12-test"),
             &principal(),
             &changed,
