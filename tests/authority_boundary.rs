@@ -38,10 +38,12 @@ mod tests {
         let request = RiskAssessmentRequest {
             request_id: "request-1".into(),
             request_digest: format!("blake3:{}", "a".repeat(64)),
+            request_id: "request-1".into(),
+            request_digest: format!("blake3:{}", "a".repeat(64)),
             principal_id: value.id.clone(),
             operation: Capability::new(CapabilityAction::Analyze, "workspace/project-a"),
         };
-        let evidence = RiskAssessmentEngine::new("1.0").assess(&value, &request, &context());
+        let evidence = RiskAssessmentEngine::new("1.0").assess(&value, &request, &context()).unwrap();
         assert_eq!(evidence.status, RiskAssessmentStatus::NoRiskFlag);
         assert_eq!(evidence.principal_id, value.id);
         assert_eq!(evidence.rule, "scoped-capability-match");
@@ -50,12 +52,12 @@ mod tests {
     #[test]
     fn output_requires_human_approval() {
         let value = principal();
-        let request = AuthorizationRequest {
+        let request = RiskAssessmentRequest {
             principal_id: value.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/project-a"),
         };
         assert_eq!(
-            PolicyEngine::new("1.0").authorize(&value, &request).status,
+            RiskAssessmentEngine::new("1.0").assess(&value, &request, &context()).unwrap().status,
             RiskAssessmentStatus::HumanApprovalRequired
         );
     }
@@ -65,7 +67,7 @@ mod tests {
         assert_eq!(LocalOrchestrator::route(RiskAssessmentStatus::NoRiskFlag), Route::ContinueToGate);
         assert_eq!(LocalOrchestrator::route(RiskAssessmentStatus::RiskFlag), Route::Reject);
         assert_eq!(
-            LocalOrchestrator::route(AuthorizationDecision::HumanApprovalRequired),
+            LocalOrchestrator::route(RiskAssessmentStatus::HumanApprovalRequired),
             Route::Escalate
         );
     }
@@ -74,13 +76,13 @@ mod tests {
     fn disabled_audit_is_denied() {
         let mut value = principal();
         value.audit_enabled = false;
-        let request = AuthorizationRequest {
+        let request = RiskAssessmentRequest {
             principal_id: value.id.clone(),
             operation: Capability::new(CapabilityAction::Analyze, "workspace/project-a"),
         };
         assert_eq!(
-            PolicyEngine::new("1.0").authorize(&value, &request).decision,
-            AuthorizationDecision::Denied
+            RiskAssessmentEngine::new("1.0").assess(&value, &request).status,
+            RiskAssessmentStatus::RiskFlag
         );
     }
 }
