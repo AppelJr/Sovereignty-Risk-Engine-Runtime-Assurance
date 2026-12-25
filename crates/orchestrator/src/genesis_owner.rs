@@ -1,10 +1,10 @@
-//! Genesis adapter for explicit, signed human-owner authorization.
+//! Genesis adapter for verifying signed human-owner decision evidence.
 use crate::genesis::{genesis_request_digest, GenesisTaskRef, ParallelRiskAssessment};
 use crate::{LocalOrchestrator, Route};
 use evidence_contract::SignatureVerifier;
 use policy_engine::{
     RiskAssessmentContext, RiskAssessmentRequest, OwnerApproval, OwnerApprovalError,
-    OwnerKeyRegistry, OwnerReplayGuard, RiskAssessmentEngine, RiskAssessmentStatus,
+    OwnerKeyRegistry, OwnerReplayGuard, RiskAssessmentEngine,
 };
 use principal::{Capability, CapabilityAction, Principal};
 
