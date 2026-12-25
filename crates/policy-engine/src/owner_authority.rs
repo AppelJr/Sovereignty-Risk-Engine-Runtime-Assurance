@@ -589,6 +589,27 @@ mod tests {
     }
 
     #[test]
+    fn owner_approval_cannot_change_the_task_target() {
+        let principal = principal();
+        let request = RiskAssessmentRequest {
+            request_id: "request-target-binding".into(),
+            request_digest: format!("blake3:{}", "4".repeat(128)),
+            target_id: "workspace/a".into(),
+            principal_id: principal.id.clone(),
+            operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
+        };
+        let mut signed = approval(&request, OwnerDecision::Accept);
+        signed.target_id = "workspace/b".into();
+        assert_eq!(
+            RiskAssessmentEngine::new("1.1").assess_with_owner_approval(
+                &principal, &request, &context(), Some(&signed), &TestVerifier,
+                &TestOwnerKeyRegistry, &TestReplayGuard::default(),
+            ),
+            Err(OwnerApprovalError::TargetMismatch)
+        );
+    }
+
+    #[test]
     fn owner_cannot_expand_scope() {
         let principal = principal();
         let request = RiskAssessmentRequest {
