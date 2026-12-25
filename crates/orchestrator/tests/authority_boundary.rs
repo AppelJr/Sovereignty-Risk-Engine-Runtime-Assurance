@@ -90,7 +90,7 @@ mod tests {
         let value = principal();
         let request = RiskAssessmentRequest {
             request_id: "request-wrong-digest-width".into(),
-            request_digest: format!("blake3:{}", "f".repeat(64)),
+            request_digest: "f".repeat(64),
             target_id: "workspace/project-a".into(),
             principal_id: value.id.clone(),
             operation: Capability::new(CapabilityAction::Analyze, "workspace/project-a"),
