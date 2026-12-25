@@ -26,6 +26,7 @@ pub struct RiskAssessmentContext {
 pub enum RiskAssessmentContextError {
     MissingRequestId,
     MissingRequestDigest,
+    InvalidRequestDigest,
     MissingTarget,
     MissingCreator,
     InvalidProvenance(ProvenanceError),
@@ -49,8 +50,11 @@ impl RiskAssessmentEngine {
         if request.request_id.trim().is_empty() {
             return Err(RiskAssessmentContextError::MissingRequestId);
         }
-        if !valid_blake3_digest(&request.request_digest) {
+        if request.request_digest.trim().is_empty() {
             return Err(RiskAssessmentContextError::MissingRequestDigest);
+        }
+        if !valid_blake3_digest(&request.request_digest) {
+            return Err(RiskAssessmentContextError::InvalidRequestDigest);
         }
         if request.target_id.trim().is_empty() {
             return Err(RiskAssessmentContextError::MissingTarget);
