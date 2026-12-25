@@ -19,7 +19,9 @@ pub struct GenesisTaskRef {
     pub requester_id: PrincipalId,
     pub creator_id: CreatorId,
     pub intent: String,
+    pub target: String,
     pub scope: String,
+    pub task_digest: String,
     pub provenance: ProvenanceRecord,
 }
 
@@ -38,7 +40,9 @@ pub fn assess_genesis_task(
     if task.task_id.trim().is_empty()
         || task.requester_id.0.trim().is_empty()
         || task.intent.trim().is_empty()
+        || task.target.trim().is_empty()
         || task.scope.trim().is_empty()
+        || !valid_task_digest(&task.task_digest)
     {
         return Err("malformed Genesis task reference");
     }
@@ -54,6 +58,7 @@ pub fn assess_genesis_task(
     let request = RiskAssessmentRequest {
         request_id: task.task_id.clone(),
         request_digest: genesis_request_digest(task),
+        target_id: task.target.clone(),
         principal_id: task.requester_id.clone(),
         operation,
     };
@@ -72,25 +77,15 @@ pub fn assess_genesis_task(
     })
 }
 
-/// Canonical BLAKE3 digest over the full Genesis task and its provenance.
+/// Pass through the exact BLAKE3-512 digest created by Genesis v3.
+/// The Risk Engine must not independently reserialize or rehash the envelope.
 pub fn genesis_request_digest(task: &GenesisTaskRef) -> String {
-    let mut hasher = blake3::Hasher::new();
-    for value in [
-        "SOVEREIGNTY-GENESIS-REQUEST-V1",
-        task.task_id.as_str(),
-        task.requester_id.0.as_str(),
-        task.creator_id.0.as_str(),
-        task.intent.as_str(),
-        task.scope.as_str(),
-        task.provenance.source_ref.0.as_str(),
-        task.provenance.process_ref.0.as_str(),
-        task.provenance.artifact_digest.0.as_str(),
-        task.provenance.envelope_digest.0.as_str(),
-    ] {
-        hasher.update(&(value.len() as u64).to_be_bytes());
-        hasher.update(value.as_bytes());
-    }
-    format!("blake3:{}", hasher.finalize().to_hex())
+    task.task_digest.clone()
+}
+
+fn valid_task_digest(value: &str) -> bool {
+    let Some(hex) = value.strip_prefix("blake3:") else { return false };
+    hex.len() == 128 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 #[cfg(test)]
@@ -126,7 +121,9 @@ mod tests {
             requester_id: PrincipalId("principal:operator".into()),
             creator_id: CreatorId("creator:artifact-author".into()),
             intent: "analyze repository".into(),
+            target: "repo://Sovereignty-0ne/GitSovereign".into(),
             scope: "repository/read".into(),
+            task_digest: format!("blake3:{}", "a".repeat(128)),
             provenance: provenance(),
         }
     }
@@ -207,12 +204,13 @@ mod tests {
     }
 
     #[test]
-    fn request_digest_changes_when_intent_changes() {
+    fn adapter_preserves_the_exact_genesis_v3_digest() {
         let original = task();
         let mut changed = task();
-        changed.intent = "different intent".into();
+        changed.task_digest = format!("blake3:{}", "b".repeat(128));
+        assert_eq!(genesis_request_digest(&original), original.task_digest);
         assert_ne!(genesis_request_digest(&original), genesis_request_digest(&changed));
-        assert!(genesis_request_digest(&original).starts_with("blake3:"));
+        assert_eq!(genesis_request_digest(&original).len(), 135);
     }
     #[test]
     fn scope_mismatch_returns_risk_flag_for_gate() {
