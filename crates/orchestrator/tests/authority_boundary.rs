@@ -48,6 +48,7 @@ mod tests {
         let evidence = RiskAssessmentEngine::new("1.0").assess(&value, &request, &context()).unwrap();
 
         assert_eq!(evidence.status, RiskAssessmentStatus::NoRiskFlag);
+        assert_eq!(evidence.target_id, request.target_id);
         assert_eq!(evidence.policy_version, "1.0");
         assert_eq!(evidence.rule, "scoped-capability-match");
     }
@@ -65,6 +66,38 @@ mod tests {
         assert_eq!(
             RiskAssessmentEngine::new("1.0").assess(&value, &request, &context()),
             Err(RiskAssessmentContextError::MissingRequestId)
+        );
+    }
+
+    #[test]
+    fn missing_target_is_rejected() {
+        let value = principal();
+        let request = RiskAssessmentRequest {
+            request_id: "request-missing-target".into(),
+            request_digest: format!("blake3:{}", "e".repeat(128)),
+            target_id: " ".into(),
+            principal_id: value.id.clone(),
+            operation: Capability::new(CapabilityAction::Analyze, "workspace/project-a"),
+        };
+        assert_eq!(
+            RiskAssessmentEngine::new("1.0").assess(&value, &request, &context()),
+            Err(RiskAssessmentContextError::MissingTarget)
+        );
+    }
+
+    #[test]
+    fn 256_bit_blake3_request_digest_is_rejected() {
+        let value = principal();
+        let request = RiskAssessmentRequest {
+            request_id: "request-wrong-digest-width".into(),
+            request_digest: format!("blake3:{}", "f".repeat(64)),
+            target_id: "workspace/project-a".into(),
+            principal_id: value.id.clone(),
+            operation: Capability::new(CapabilityAction::Analyze, "workspace/project-a"),
+        };
+        assert_eq!(
+            RiskAssessmentEngine::new("1.0").assess(&value, &request, &context()),
+            Err(RiskAssessmentContextError::InvalidRequestDigest)
         );
     }
 
