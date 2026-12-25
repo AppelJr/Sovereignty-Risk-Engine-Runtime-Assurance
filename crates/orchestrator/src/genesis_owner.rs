@@ -1,10 +1,10 @@
 //! Genesis adapter for explicit, signed human-owner authorization.
-use crate::genesis::{genesis_request_digest, GenesisTaskRef, ParallelRiskDecision};
+use crate::genesis::{genesis_request_digest, GenesisTaskRef, ParallelRiskAssessment};
 use crate::{LocalOrchestrator, Route};
 use evidence_contract::SignatureVerifier;
 use policy_engine::{
-    AuthorizationContext, AuthorizationRequest, OwnerApproval, OwnerApprovalError,
-    OwnerKeyRegistry, OwnerReplayGuard, PolicyEngine,
+    RiskAssessmentContext, RiskAssessmentRequest, OwnerApproval, OwnerApprovalError,
+    OwnerKeyRegistry, OwnerReplayGuard, RiskAssessmentEngine, RiskAssessmentStatus,
 };
 use principal::{Capability, CapabilityAction, Principal};
 
@@ -14,7 +14,7 @@ pub enum GenesisOwnerApprovalError<E, K, R> {
     OwnerApproval(OwnerApprovalError<E, K, R>),
 }
 
-pub fn evaluate_genesis_task_with_owner_approval<V, K, R>(
+pub fn assess_genesis_task_with_owner_approval<V, K, R>(
     engine: &PolicyEngine,
     principal: &Principal,
     task: &GenesisTaskRef,
@@ -40,8 +40,8 @@ where
         creator_id: task.creator_id.clone(),
         provenance: task.provenance.clone(),
     };
-    let evidence = engine
-        .authorize_with_owner_approval(
+    let assessment = engine
+        .assess_with_owner_approval(
             principal,
             &request,
             &context,
@@ -51,11 +51,11 @@ where
             replay_guard,
         )
         .map_err(GenesisOwnerApprovalError::OwnerApproval)?;
-    let route = LocalOrchestrator::route(evidence.decision);
+    let route = LocalOrchestrator::route(assessment.status);
 
     Ok(ParallelRiskDecision {
         task_id: task.task_id.clone(),
-        evidence,
+        assessment,
         route,
     })
 }
@@ -227,9 +227,9 @@ mod tests {
             &TestReplayGuard::default(),
         )
         .unwrap();
-        assert_eq!(result.evidence.decision, policy_engine::AuthorizationDecision::Allowed);
-        assert_eq!(result.route, Route::Dispatch);
-        assert_eq!(result.evidence.request_digest, genesis_request_digest(&task));
+        assert_eq!(result.assessment.status, policy_engine::RiskAssessmentStatus::OwnerApprovalVerified);
+        assert_eq!(result.route, Route::ContinueToGate);
+        assert_eq!(result.assessment.request_digest, genesis_request_digest(&task));
         assert_eq!(result.evidence.owner_approval.unwrap().authority_id.0, "owner:root");
     }
 
