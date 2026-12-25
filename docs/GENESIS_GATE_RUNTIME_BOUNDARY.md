@@ -17,7 +17,7 @@ Status: integration boundary record. Risk Engine assessment is implemented; the 
 - Only GateOne issues the final task-bound authorization decision and receipt.
 - A Genesis digest, approval ID, Risk Engine status, owner-approval evidence object, caller-supplied boolean, or route value is not a GateOne authorization receipt.
 - `NoRiskFlag` means only that the Risk Engine found no local assessment blocker; it does not mean ALLOW.
-- A verified owner ACCEPT/DENY is attributed evidence for GateOne to validate; the Risk Engine cannot turn it into execution permission.
+- A verified owner ACCEPT/DENY is attributed evidence for GateOne to validate; the Risk Engine cannot turn it into execution permission. The owner-approval signing domain is `SOVEREIGNTY-OWNER-APPROVAL-V2` and binds the exact BLAKE3-512 task digest and target.
 - Risk Engine routing is limited to `ContinueToGate`, `Reject`, or `Escalate`. There is no direct dispatch route.
 - Missing, stale, mismatched, malformed, replayed, or unverifiable evidence fails closed.
 - No adapter may bypass GateOne receipt verification, policy/capability scope checks, or SCAR evidence requirements.
