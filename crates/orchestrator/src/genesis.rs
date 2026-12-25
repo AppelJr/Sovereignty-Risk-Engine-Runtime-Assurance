@@ -5,7 +5,7 @@
 //! it does not grant permission or authenticate a signer.
 use principal::{Capability, CapabilityAction, CreatorId, Principal, PrincipalId};
 use policy_engine::{
-    AuthorizationContext, AuthorizationDecision, AuthorizationRequest, DecisionEvidence, PolicyEngine,
+    RiskAssessmentContext, RiskAssessmentRequest, RiskAssessmentEvidence, RiskAssessmentStatus, RiskAssessmentEngine,
 };
 use provenance::{
     ArtifactDigest, EnvelopeDigest, ProcessRef, ProvenanceRecord, SourceRef,
@@ -24,14 +24,14 @@ pub struct GenesisTaskRef {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ParallelRiskDecision {
+pub struct ParallelRiskAssessment {
     pub task_id: String,
-    pub evidence: DecisionEvidence,
+    pub assessment: RiskAssessmentEvidence,
     pub route: Route,
 }
 
 pub fn evaluate_genesis_task(
-    engine: &PolicyEngine,
+    engine: &RiskAssessmentEngine,
     principal: &Principal,
     task: &GenesisTaskRef,
 ) -> Result<ParallelRiskDecision, &'static str> {
@@ -51,23 +51,23 @@ pub fn evaluate_genesis_task(
     }
 
     let operation = Capability::new(CapabilityAction::Analyze, task.scope.clone());
-    let request = AuthorizationRequest {
+    let request = RiskAssessmentRequest {
         request_id: task.task_id.clone(),
         request_digest: genesis_request_digest(task),
         principal_id: task.requester_id.clone(),
         operation,
     };
-    let context = AuthorizationContext {
+    let context = RiskAssessmentContext {
         creator_id: task.creator_id.clone(),
         provenance: task.provenance.clone(),
     };
-    let evidence = engine.authorize(principal, &request, &context)
+    let assessment = engine.assess(principal, &request, &context)
         .map_err(|_| "invalid authorization evidence context")?;
-    let route = LocalOrchestrator::route(evidence.decision);
+    let route = LocalOrchestrator::route(assessment.status);
 
     Ok(ParallelRiskDecision {
         task_id: task.task_id.clone(),
-        evidence,
+        assessment,
         route,
     })
 }
@@ -135,9 +135,9 @@ mod tests {
     fn authorization_subject_creator_and_provenance_are_separate() {
         let engine = PolicyEngine::new("parallel-12-test");
         let result = evaluate_genesis_task(&engine, &principal(true, Some("repository/*")), &task()).unwrap();
-        assert_eq!(result.evidence.decision, AuthorizationDecision::Allowed);
-        assert_eq!(result.route, Route::Dispatch);
-        assert_eq!(result.evidence.principal_id.0, "principal:operator");
+        assert_eq!(result.assessment.status, RiskAssessmentStatus::NoRiskFlag);
+        assert_eq!(result.route, Route::ContinueToGate);
+        assert_eq!(result.assessment.principal_id.0, "principal:operator");
         assert_eq!(result.evidence.creator_id.0, "creator:artifact-author");
         assert_ne!(result.evidence.principal_id.0, result.evidence.creator_id.0);
         assert_eq!(result.evidence.provenance.source_ref.0, "repo://sovereignty/risk-engine@commit");
@@ -150,7 +150,7 @@ mod tests {
         let engine = PolicyEngine::new("parallel-12-test");
         let result = evaluate_genesis_task(&engine, &principal(true, None), &task()).unwrap();
         assert_eq!(result.evidence.creator_id.0, "creator:artifact-author");
-        assert_eq!(result.evidence.decision, AuthorizationDecision::Denied);
+        assert_eq!(result.evidence.decision, RiskAssessmentStatus::RiskFlag);
         assert_eq!(result.route, Route::Reject);
     }
 
