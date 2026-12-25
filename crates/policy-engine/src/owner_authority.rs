@@ -421,7 +421,7 @@ mod tests {
         let principal = principal();
         let request = RiskAssessmentRequest {
             request_id: "request-0001".into(),
-            request_digest: format!("blake3:{}", "a".repeat(64)),
+            request_digest: format!("blake3:{}", "a".repeat(128)),
             principal_id: principal.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
         };
@@ -442,7 +442,7 @@ mod tests {
         let principal = principal();
         let request = RiskAssessmentRequest {
             request_id: "request-0002".into(),
-            request_digest: format!("blake3:{}", "b".repeat(64)),
+            request_digest: format!("blake3:{}", "b".repeat(128)),
             principal_id: principal.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
         };
@@ -459,7 +459,7 @@ mod tests {
         let principal = principal();
         let request = RiskAssessmentRequest {
             request_id: "request-0003".into(),
-            request_digest: format!("blake3:{}", "c".repeat(64)),
+            request_digest: format!("blake3:{}", "c".repeat(128)),
             principal_id: principal.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
         };
@@ -479,7 +479,7 @@ mod tests {
         principal.governance_owner = IdentityId("different-owner".into());
         let request = RiskAssessmentRequest {
             request_id: "request-0004".into(),
-            request_digest: format!("blake3:{}", "d".repeat(64)),
+            request_digest: format!("blake3:{}", "d".repeat(128)),
             principal_id: principal.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
         };
@@ -498,7 +498,7 @@ mod tests {
         principal.audit_enabled = false;
         let request = RiskAssessmentRequest {
             request_id: "request-0005".into(),
-            request_digest: format!("blake3:{}", "e".repeat(64)),
+            request_digest: format!("blake3:{}", "e".repeat(128)),
             principal_id: principal.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
         };
@@ -516,7 +516,7 @@ mod tests {
         let principal = principal();
         let request = RiskAssessmentRequest {
             request_id: "request-policy-version".into(),
-            request_digest: format!("blake3:{}", "1".repeat(64)),
+            request_digest: format!("blake3:{}", "1".repeat(128)),
             principal_id: principal.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
         };
@@ -535,7 +535,7 @@ mod tests {
         let principal = principal();
         let request = RiskAssessmentRequest {
             request_id: "request-unregistered-key".into(),
-            request_digest: format!("blake3:{}", "2".repeat(64)),
+            request_digest: format!("blake3:{}", "2".repeat(128)),
             principal_id: principal.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
         };
@@ -556,7 +556,7 @@ mod tests {
         let principal = principal();
         let request = RiskAssessmentRequest {
             request_id: "request-expired".into(),
-            request_digest: format!("blake3:{}", "3".repeat(64)),
+            request_digest: format!("blake3:{}", "3".repeat(128)),
             principal_id: principal.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
         };
@@ -576,7 +576,7 @@ mod tests {
         let principal = principal();
         let request = RiskAssessmentRequest {
             request_id: "request-0006".into(),
-            request_digest: format!("blake3:{}", "f".repeat(64)),
+            request_digest: format!("blake3:{}", "f".repeat(128)),
             principal_id: principal.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
         };
