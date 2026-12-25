@@ -34,7 +34,7 @@ pub fn assess_genesis_task(
     engine: &RiskAssessmentEngine,
     principal: &Principal,
     task: &GenesisTaskRef,
-) -> Result<ParallelRiskDecision, &'static str> {
+) -> Result<ParallelRiskAssessment, &'static str> {
     if task.task_id.trim().is_empty()
         || task.requester_id.0.trim().is_empty()
         || task.intent.trim().is_empty()
@@ -65,7 +65,7 @@ pub fn assess_genesis_task(
         .map_err(|_| "invalid authorization evidence context")?;
     let route = LocalOrchestrator::route(assessment.status);
 
-    Ok(ParallelRiskDecision {
+    Ok(ParallelRiskAssessment {
         task_id: task.task_id.clone(),
         assessment,
         route,
@@ -133,38 +133,38 @@ mod tests {
 
     #[test]
     fn authorization_subject_creator_and_provenance_are_separate() {
-        let engine = PolicyEngine::new("parallel-12-test");
+        let engine = RiskAssessmentEngine::new("parallel-12-test");
         let result = assess_genesis_task(&engine, &principal(true, Some("repository/*")), &task()).unwrap();
         assert_eq!(result.assessment.status, RiskAssessmentStatus::NoRiskFlag);
         assert_eq!(result.route, Route::ContinueToGate);
         assert_eq!(result.assessment.principal_id.0, "principal:operator");
-        assert_eq!(result.evidence.creator_id.0, "creator:artifact-author");
-        assert_ne!(result.evidence.principal_id.0, result.evidence.creator_id.0);
-        assert_eq!(result.evidence.provenance.source_ref.0, "repo://sovereignty/risk-engine@commit");
-        assert_eq!(result.evidence.provenance.process_ref.0, "genesis/evaluate/v1");
-        assert_eq!(result.evidence.provenance.envelope_digest.0, "a".repeat(64));
+        assert_eq!(result.assessment.creator_id.0, "creator:artifact-author");
+        assert_ne!(result.assessment.principal_id.0, result.assessment.creator_id.0);
+        assert_eq!(result.assessment.provenance.source_ref.0, "repo://sovereignty/risk-engine@commit");
+        assert_eq!(result.assessment.provenance.process_ref.0, "genesis/evaluate/v1");
+        assert_eq!(result.assessment.provenance.envelope_digest.0, "a".repeat(64));
     }
 
     #[test]
     fn creator_identity_does_not_grant_authorization() {
-        let engine = PolicyEngine::new("parallel-12-test");
+        let engine = RiskAssessmentEngine::new("parallel-12-test");
         let result = assess_genesis_task(&engine, &principal(true, None), &task()).unwrap();
-        assert_eq!(result.evidence.creator_id.0, "creator:artifact-author");
-        assert_eq!(result.evidence.decision, RiskAssessmentStatus::RiskFlag);
+        assert_eq!(result.assessment.creator_id.0, "creator:artifact-author");
+        assert_eq!(result.assessment.status, RiskAssessmentStatus::RiskFlag);
         assert_eq!(result.route, Route::Reject);
     }
 
     #[test]
     fn disabled_audit_fails_closed() {
-        let engine = PolicyEngine::new("parallel-12-test");
+        let engine = RiskAssessmentEngine::new("parallel-12-test");
         let result = assess_genesis_task(&engine, &principal(false, Some("repository/*")), &task()).unwrap();
-        assert_eq!(result.evidence.decision, AuthorizationDecision::Denied);
+        assert_eq!(result.assessment.status, RiskAssessmentStatus::RiskFlag);
         assert_eq!(result.route, Route::Reject);
     }
 
     #[test]
     fn requester_mismatch_is_rejected() {
-        let engine = PolicyEngine::new("parallel-12-test");
+        let engine = RiskAssessmentEngine::new("parallel-12-test");
         let mut value = task();
         value.requester_id = PrincipalId("principal:other".into());
         assert_eq!(
@@ -175,7 +175,7 @@ mod tests {
 
     #[test]
     fn missing_creator_is_rejected() {
-        let engine = PolicyEngine::new("parallel-12-test");
+        let engine = RiskAssessmentEngine::new("parallel-12-test");
         let mut value = task();
         value.creator_id = CreatorId(" ".into());
         assert_eq!(
@@ -186,7 +186,7 @@ mod tests {
 
     #[test]
     fn malformed_provenance_digest_is_rejected() {
-        let engine = PolicyEngine::new("parallel-12-test");
+        let engine = RiskAssessmentEngine::new("parallel-12-test");
         let mut value = task();
         value.provenance.artifact_digest = ArtifactDigest("not-a-digest".into());
         assert_eq!(
@@ -197,7 +197,7 @@ mod tests {
 
     #[test]
     fn missing_provenance_source_is_rejected() {
-        let engine = PolicyEngine::new("parallel-12-test");
+        let engine = RiskAssessmentEngine::new("parallel-12-test");
         let mut value = task();
         value.provenance.source_ref = SourceRef(String::new());
         assert_eq!(
@@ -216,9 +216,9 @@ mod tests {
     }
     #[test]
     fn scope_mismatch_denies_dispatch() {
-        let engine = PolicyEngine::new("parallel-12-test");
+        let engine = RiskAssessmentEngine::new("parallel-12-test");
         let result = assess_genesis_task(&engine, &principal(true, Some("repository/write")), &task()).unwrap();
-        assert_eq!(result.evidence.decision, AuthorizationDecision::Denied);
+        assert_eq!(result.assessment.status, RiskAssessmentStatus::RiskFlag);
         assert_eq!(result.route, Route::Reject);
     }
 }
