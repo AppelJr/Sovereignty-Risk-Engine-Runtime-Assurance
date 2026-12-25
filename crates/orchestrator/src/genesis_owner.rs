@@ -178,7 +178,7 @@ mod tests {
             intent: "analyze repository".into(),
             target: "repo://Sovereignty-0ne/GitSovereign".into(),
             scope: "repository/read".into(),
-            task_digest: format!("blake3:{}", "a".repeat(128)),
+            task_digest: "a".repeat(128),
             provenance: provenance(),
         }
     }
