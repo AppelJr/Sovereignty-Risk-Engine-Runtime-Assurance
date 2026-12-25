@@ -45,7 +45,7 @@ impl OwnerApproval {
         let issued_at = self.issued_at_epoch.to_string();
         let expires_at = self.expires_at_epoch.to_string();
         frame(&[
-            "SOVEREIGNTY-OWNER-APPROVAL-V1",
+            "SOVEREIGNTY-OWNER-APPROVAL-V2",
             &self.authority_id.0,
             &self.principal_id.0,
             &self.request_id,
