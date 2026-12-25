@@ -62,7 +62,7 @@ pub fn assess_genesis_task(
         provenance: task.provenance.clone(),
     };
     let assessment = engine.assess(principal, &request, &context)
-        .map_err(|_| "invalid authorization evidence context")?;
+        .map_err(|_| "invalid risk assessment evidence context")?;
     let route = LocalOrchestrator::route(assessment.status);
 
     Ok(ParallelRiskAssessment {
@@ -215,7 +215,7 @@ mod tests {
         assert!(genesis_request_digest(&original).starts_with("blake3:"));
     }
     #[test]
-    fn scope_mismatch_denies_dispatch() {
+    fn scope_mismatch_returns_risk_flag_for_gate() {
         let engine = RiskAssessmentEngine::new("parallel-12-test");
         let result = assess_genesis_task(&engine, &principal(true, Some("repository/write")), &task()).unwrap();
         assert_eq!(result.assessment.status, RiskAssessmentStatus::RiskFlag);
