@@ -40,7 +40,7 @@ mod tests {
         let value = principal();
         let request = RiskAssessmentRequest {
             request_id: "request-analyze-a".into(),
-            request_digest: format!("blake3:{}", "a".repeat(128)),
+            request_digest: "a".repeat(128),
             target_id: "workspace/project-a".into(),
             principal_id: value.id.clone(),
             operation: Capability::new(CapabilityAction::Analyze, "workspace/project-a"),
@@ -58,7 +58,7 @@ mod tests {
         let value = principal();
         let request = RiskAssessmentRequest {
             request_id: " ".into(),
-            request_digest: format!("blake3:{}", "d".repeat(128)),
+            request_digest: "d".repeat(128),
             target_id: "workspace/project-a".into(),
             principal_id: value.id.clone(),
             operation: Capability::new(CapabilityAction::Analyze, "workspace/project-a"),
@@ -74,7 +74,7 @@ mod tests {
         let value = principal();
         let request = RiskAssessmentRequest {
             request_id: "request-missing-target".into(),
-            request_digest: format!("blake3:{}", "e".repeat(128)),
+            request_digest: "e".repeat(128),
             target_id: " ".into(),
             principal_id: value.id.clone(),
             operation: Capability::new(CapabilityAction::Analyze, "workspace/project-a"),
@@ -106,7 +106,7 @@ mod tests {
         let value = principal();
         let request = RiskAssessmentRequest {
             request_id: "request-analyze-b".into(),
-            request_digest: format!("blake3:{}", "b".repeat(128)),
+            request_digest: "b".repeat(128),
             target_id: "workspace/project-a".into(),
             principal_id: value.id.clone(),
             operation: Capability::new(CapabilityAction::Analyze, "workspace/project-b"),
@@ -121,7 +121,7 @@ mod tests {
         let value = principal();
         let request = RiskAssessmentRequest {
             request_id: "request-generate-a".into(),
-            request_digest: format!("blake3:{}", "c".repeat(128)),
+            request_digest: "c".repeat(128),
             target_id: "workspace/project-a".into(),
             principal_id: value.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/project-a"),
