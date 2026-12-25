@@ -8,6 +8,7 @@ use crate::{RiskAssessmentEvidence, RiskAssessmentStatus};
 pub struct RiskAssessmentRequest {
     pub request_id: String,
     pub request_digest: String,
+    pub target_id: String,
     pub principal_id: PrincipalId,
     pub operation: Capability,
 }
@@ -25,6 +26,7 @@ pub struct RiskAssessmentContext {
 pub enum RiskAssessmentContextError {
     MissingRequestId,
     MissingRequestDigest,
+    MissingTarget,
     MissingCreator,
     InvalidProvenance(ProvenanceError),
 }
@@ -49,6 +51,9 @@ impl RiskAssessmentEngine {
         }
         if !valid_blake3_digest(&request.request_digest) {
             return Err(RiskAssessmentContextError::MissingRequestDigest);
+        }
+        if request.target_id.trim().is_empty() {
+            return Err(RiskAssessmentContextError::MissingTarget);
         }
         if context.creator_id.0.trim().is_empty() {
             return Err(RiskAssessmentContextError::MissingCreator);
@@ -76,6 +81,7 @@ impl RiskAssessmentEngine {
         Ok(RiskAssessmentEvidence {
             request_id: request.request_id.clone(),
             request_digest: request.request_digest.clone(),
+            target_id: request.target_id.clone(),
             status,
             principal_id: principal.id.clone(),
             creator_id: context.creator_id.clone(),
