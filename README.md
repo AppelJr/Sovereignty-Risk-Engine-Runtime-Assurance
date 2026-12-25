@@ -3,25 +3,25 @@
 This Rust workspace contains four existing crates plus the new typed provenance crate:
 
 - `principal`: principal identity, governance-owner identity, capabilities, and network boundary.
-- `policy-engine`: the sole authorization decision point.
+- `policy-engine`: typed runtime risk/policy assessment only; it cannot issue the final authorization decision.
 - `provenance`: source/process/digest metadata, with no signer or permission field.
-- `orchestrator`: routes an existing policy decision; it cannot authorize.
+- `orchestrator`: routes assessment evidence to GateOne (`ContinueToGate`, `Reject`, or `Escalate`); it cannot authorize or dispatch execution.
 - `council`: attributed evaluation evidence only; it cannot authorize or mutate policy.
 
 This repository is offline-first and provider-neutral. It does not hard-code vendor model catalogs.
 
 ## Important scope correction
 
-The current Rust workspace does **not** contain a SCAR ledger crate, SQLite migration layer, append-only SQLite storage, or a payload-bound idempotency registry. Those capabilities must not be represented as implemented by this workspace. The README's earlier Python idempotency and SQLite SCAR claims were not supported by the tracked workspace and are removed here.
+The current Rust workspace does **not** contain a SCAR ledger crate, SQLite migration layer, append-only SQLite storage, or a payload-bound idempotency registry. It does not independently verify GateOne receipts. Its Genesis owner-approval adapter may run as a pre-gate evidence check and routes onward to GateOne; downstream execution consumers must still verify the GateOne receipt. Those capabilities must not be represented as implemented by this workspace. The README's earlier Python idempotency and SQLite SCAR claims were not supported by the tracked workspace and are removed here.
 
-The workspace also does not implement cryptographic signatures or prove that provenance references are authentic. The new provenance type validates required source/process references and SHA-256-shaped digest fields only. It does not recompute digests, establish ownership, or verify signatures.
+The workspace also does not implement cryptographic signatures or prove that provenance references are authentic. The new provenance type validates required source/process references and SHA-256-shaped artifact/envelope digest fields only. The task-bound request digest is the exact 64-byte BLAKE3-512 digest passed through unchanged from Genesis v3; the Risk Engine does not reserialize or recompute the envelope. The Genesis target is also passed unchanged into the assessment and owner-approval binding. It does not recompute digests, establish ownership, or verify signatures.
 
 ## Identity / authorization / provenance separation
 
 The runtime evidence now preserves three independent axes:
 
 1. **Creator identity** — `CreatorId`, who authored or created the task/artifact.
-2. **Authorization subject and decision** — `PrincipalId`, the requested capability, and the policy engine's `AuthorizationDecision`.
+2. **Authorization subject and risk assessment** — `PrincipalId`, the requested capability, and the Risk Engine's `RiskAssessmentStatus`. This is assessment evidence, not a grant.
 3. **Provenance** — `ProvenanceRecord`, containing source reference, process reference, artifact digest, and envelope digest.
 
 The governance owner `IdentityId` is a fourth distinct identity role. No field is overloaded as a signer identity. Provenance is evidence metadata only and cannot grant permission. The policy engine evaluates capabilities and audit policy independently of creator attribution and provenance.
@@ -30,10 +30,13 @@ The governance owner `IdentityId` is a fourth distinct identity role. No field i
 
 - Principals cannot grant capabilities.
 - The principal crate contains no authorization API.
-- The policy engine is the only authorization boundary.
+- GateOne is the sole final task-bound authorization boundary and receipt issuer.
+- The Risk Engine emits `RiskAssessmentEvidence` only; `NoRiskFlag` is not authorization.
+- A verified owner ACCEPT/DENY is attached as evidence; it does not grant execution.
+- The orchestrator can continue only to GateOne. It has no `Dispatch` route.
 - The policy engine fails closed when auditing is disabled.
-- Output generation requires human approval in this baseline.
-- The orchestrator maps decisions to routes; it does not create decisions.
+- Output generation is marked as requiring signed owner-decision evidence; GateOne independently validates that evidence and still issues the final authorization.
+- The orchestrator maps risk assessments to GateOne handoff, rejection, or escalation; it never dispatches tools.
 - Missing creator or provenance fields are rejected before a dispatch decision is produced.
 
 ## Validation

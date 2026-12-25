@@ -1,2 +1,8 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AuthorizationDecision { Allowed, Denied, HumanApprovalRequired }
+pub enum RiskAssessmentStatus {
+    NoRiskFlag,
+    RiskFlag,
+    HumanApprovalRequired,
+    OwnerApprovalVerified,
+    OwnerDenied,
+}

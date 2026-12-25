@@ -1,10 +1,10 @@
-//! Genesis adapter for explicit, signed human-owner authorization.
-use crate::genesis::{genesis_request_digest, GenesisTaskRef, ParallelRiskDecision};
+//! Genesis adapter for verifying signed human-owner decision evidence.
+use crate::genesis::{genesis_request_digest, valid_task_digest, GenesisTaskRef, ParallelRiskAssessment};
 use crate::{LocalOrchestrator, Route};
 use evidence_contract::SignatureVerifier;
 use policy_engine::{
-    AuthorizationContext, AuthorizationRequest, OwnerApproval, OwnerApprovalError,
-    OwnerKeyRegistry, OwnerReplayGuard, PolicyEngine,
+    RiskAssessmentContext, RiskAssessmentRequest, OwnerApproval, OwnerApprovalError,
+    OwnerKeyRegistry, OwnerReplayGuard, RiskAssessmentEngine,
 };
 use principal::{Capability, CapabilityAction, Principal};
 
@@ -14,15 +14,15 @@ pub enum GenesisOwnerApprovalError<E, K, R> {
     OwnerApproval(OwnerApprovalError<E, K, R>),
 }
 
-pub fn evaluate_genesis_task_with_owner_approval<V, K, R>(
-    engine: &PolicyEngine,
+pub fn assess_genesis_task_with_owner_approval<V, K, R>(
+    engine: &RiskAssessmentEngine,
     principal: &Principal,
     task: &GenesisTaskRef,
     approval: Option<&OwnerApproval>,
     verifier: &V,
     key_registry: &K,
     replay_guard: &R,
-) -> Result<ParallelRiskDecision, GenesisOwnerApprovalError<V::Error, K::Error, R::Error>>
+) -> Result<ParallelRiskAssessment, GenesisOwnerApprovalError<V::Error, K::Error, R::Error>>
 where
     V: SignatureVerifier,
     K: OwnerKeyRegistry,
@@ -30,18 +30,19 @@ where
 {
     validate_task(principal, task).map_err(GenesisOwnerApprovalError::MalformedTask)?;
 
-    let request = AuthorizationRequest {
+    let request = RiskAssessmentRequest {
         request_id: task.task_id.clone(),
         request_digest: genesis_request_digest(task),
+        target_id: task.target.clone(),
         principal_id: task.requester_id.clone(),
         operation: Capability::new(CapabilityAction::Analyze, task.scope.clone()),
     };
-    let context = AuthorizationContext {
+    let context = RiskAssessmentContext {
         creator_id: task.creator_id.clone(),
         provenance: task.provenance.clone(),
     };
-    let evidence = engine
-        .authorize_with_owner_approval(
+    let assessment = engine
+        .assess_with_owner_approval(
             principal,
             &request,
             &context,
@@ -51,11 +52,11 @@ where
             replay_guard,
         )
         .map_err(GenesisOwnerApprovalError::OwnerApproval)?;
-    let route = LocalOrchestrator::route(evidence.decision);
+    let route = LocalOrchestrator::route(assessment.status);
 
-    Ok(ParallelRiskDecision {
+    Ok(ParallelRiskAssessment {
         task_id: task.task_id.clone(),
-        evidence,
+        assessment,
         route,
     })
 }
@@ -64,7 +65,9 @@ fn validate_task(principal: &Principal, task: &GenesisTaskRef) -> Result<(), &'s
     if task.task_id.trim().is_empty()
         || task.requester_id.0.trim().is_empty()
         || task.intent.trim().is_empty()
+        || task.target.trim().is_empty()
         || task.scope.trim().is_empty()
+        || !valid_task_digest(&task.task_digest)
     {
         return Err("malformed Genesis task reference");
     }
@@ -173,15 +176,18 @@ mod tests {
             requester_id: PrincipalId("principal:operator".into()),
             creator_id: CreatorId("creator:artifact-author".into()),
             intent: "analyze repository".into(),
+            target: "repo://Sovereignty-0ne/GitSovereign".into(),
             scope: "repository/read".into(),
+            task_digest: "a".repeat(128),
             provenance: provenance(),
         }
     }
 
     fn approval(task: &GenesisTaskRef) -> OwnerApproval {
-        let request = AuthorizationRequest {
+        let request = RiskAssessmentRequest {
             request_id: task.task_id.clone(),
             request_digest: genesis_request_digest(task),
+            target_id: task.target.clone(),
             principal_id: task.requester_id.clone(),
             operation: Capability::new(CapabilityAction::Analyze, task.scope.clone()),
         };
@@ -191,6 +197,7 @@ mod tests {
             principal_id: request.principal_id,
             request_id: request.request_id,
             request_digest: request.request_digest,
+            target_id: request.target_id,
             decision_id: "decision:genesis-owner-0001".into(),
             policy_version: "parallel-12-test".into(),
             operation: "analyze".into(),
@@ -215,10 +222,10 @@ mod tests {
     }
 
     #[test]
-    fn signed_owner_accept_is_connected_to_genesis_dispatch() {
+    fn signed_owner_accept_is_verified_evidence_handed_to_gate() {
         let task = task();
-        let result = evaluate_genesis_task_with_owner_approval(
-            &PolicyEngine::new("parallel-12-test"),
+        let result = assess_genesis_task_with_owner_approval(
+            &RiskAssessmentEngine::new("parallel-12-test"),
             &principal(),
             &task,
             Some(&approval(&task)),
@@ -227,10 +234,10 @@ mod tests {
             &TestReplayGuard::default(),
         )
         .unwrap();
-        assert_eq!(result.evidence.decision, policy_engine::AuthorizationDecision::Allowed);
-        assert_eq!(result.route, Route::Dispatch);
-        assert_eq!(result.evidence.request_digest, genesis_request_digest(&task));
-        assert_eq!(result.evidence.owner_approval.unwrap().authority_id.0, "owner:root");
+        assert_eq!(result.assessment.status, policy_engine::RiskAssessmentStatus::OwnerApprovalVerified);
+        assert_eq!(result.route, Route::ContinueToGate);
+        assert_eq!(result.assessment.request_digest, genesis_request_digest(&task));
+        assert_eq!(result.assessment.owner_approval.unwrap().authority_id.0, "owner:root");
     }
 
     #[test]
@@ -239,8 +246,10 @@ mod tests {
         let signed = approval(&original);
         let mut changed = original;
         changed.intent = "different task intent".into();
-        let result = evaluate_genesis_task_with_owner_approval(
-            &PolicyEngine::new("parallel-12-test"),
+        // Genesis recomputes its BLAKE3-512 envelope digest when intent changes.
+        changed.task_digest = "c".repeat(128);
+        let result = assess_genesis_task_with_owner_approval(
+            &RiskAssessmentEngine::new("parallel-12-test"),
             &principal(),
             &changed,
             Some(&signed),

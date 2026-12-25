@@ -2,70 +2,79 @@ use principal::{Capability, CreatorId, Principal, PrincipalId};
 use provenance::{ProvenanceError, ProvenanceRecord};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::{AuthorizationDecision, DecisionEvidence};
+use crate::{RiskAssessmentEvidence, RiskAssessmentStatus};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AuthorizationRequest {
+pub struct RiskAssessmentRequest {
     pub request_id: String,
     pub request_digest: String,
+    pub target_id: String,
     pub principal_id: PrincipalId,
     pub operation: Capability,
 }
 
 /// Attribution and provenance are required evidence inputs, but neither grants
-/// permission. The policy decision is derived only from the authenticated
+/// permission. The risk assessment is derived only from the authenticated
 /// principal, its capabilities, and the policy rules.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AuthorizationContext {
+pub struct RiskAssessmentContext {
     pub creator_id: CreatorId,
     pub provenance: ProvenanceRecord,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AuthorizationContextError {
+pub enum RiskAssessmentContextError {
     MissingRequestId,
     MissingRequestDigest,
+    InvalidRequestDigest,
+    MissingTarget,
     MissingCreator,
     InvalidProvenance(ProvenanceError),
 }
 
-pub struct PolicyEngine {
+pub struct RiskAssessmentEngine {
     policy_version: String,
 }
 
-impl PolicyEngine {
+impl RiskAssessmentEngine {
     pub fn new(policy_version: impl Into<String>) -> Self {
         Self { policy_version: policy_version.into() }
     }
 
-    pub fn authorize(
+    pub fn assess(
         &self,
         principal: &Principal,
-        request: &AuthorizationRequest,
-        context: &AuthorizationContext,
-    ) -> Result<DecisionEvidence, AuthorizationContextError> {
+        request: &RiskAssessmentRequest,
+        context: &RiskAssessmentContext,
+    ) -> Result<RiskAssessmentEvidence, RiskAssessmentContextError> {
         if request.request_id.trim().is_empty() {
-            return Err(AuthorizationContextError::MissingRequestId);
+            return Err(RiskAssessmentContextError::MissingRequestId);
+        }
+        if request.request_digest.trim().is_empty() {
+            return Err(RiskAssessmentContextError::MissingRequestDigest);
         }
         if !valid_blake3_digest(&request.request_digest) {
-            return Err(AuthorizationContextError::MissingRequestDigest);
+            return Err(RiskAssessmentContextError::InvalidRequestDigest);
+        }
+        if request.target_id.trim().is_empty() {
+            return Err(RiskAssessmentContextError::MissingTarget);
         }
         if context.creator_id.0.trim().is_empty() {
-            return Err(AuthorizationContextError::MissingCreator);
+            return Err(RiskAssessmentContextError::MissingCreator);
         }
         context.provenance.validate()
-            .map_err(AuthorizationContextError::InvalidProvenance)?;
+            .map_err(RiskAssessmentContextError::InvalidProvenance)?;
 
-        let (decision, rule) = if principal.id != request.principal_id {
-            (AuthorizationDecision::Denied, "principal-mismatch")
+        let (status, rule) = if principal.id != request.principal_id {
+            (RiskAssessmentStatus::RiskFlag, "principal-mismatch")
         } else if !principal.audit_enabled {
-            (AuthorizationDecision::Denied, "audit-required")
+            (RiskAssessmentStatus::RiskFlag, "audit-required")
         } else if matches!(request.operation.action, principal::CapabilityAction::GenerateOutput) {
-            (AuthorizationDecision::HumanApprovalRequired, "human-approval-required")
+            (RiskAssessmentStatus::HumanApprovalRequired, "human-approval-required")
         } else if principal.has_capability(&request.operation, SystemTime::now()) {
-            (AuthorizationDecision::Allowed, "scoped-capability-match")
+            (RiskAssessmentStatus::NoRiskFlag, "scoped-capability-match")
         } else {
-            (AuthorizationDecision::Denied, "capability-or-scope-mismatch")
+            (RiskAssessmentStatus::RiskFlag, "capability-or-scope-mismatch")
         };
 
         let timestamp = SystemTime::now()
@@ -73,10 +82,11 @@ impl PolicyEngine {
             .unwrap_or_default()
             .as_secs();
 
-        Ok(DecisionEvidence {
+        Ok(RiskAssessmentEvidence {
             request_id: request.request_id.clone(),
             request_digest: request.request_digest.clone(),
-            decision,
+            target_id: request.target_id.clone(),
+            status,
             principal_id: principal.id.clone(),
             creator_id: context.creator_id.clone(),
             provenance: context.provenance.clone(),
@@ -90,6 +100,6 @@ impl PolicyEngine {
 
 
 fn valid_blake3_digest(value: &str) -> bool {
-    let Some(hex) = value.strip_prefix("blake3:") else { return false };
-    hex.len() == 64 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
+    let hex = value;
+    hex.len() == 128 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
