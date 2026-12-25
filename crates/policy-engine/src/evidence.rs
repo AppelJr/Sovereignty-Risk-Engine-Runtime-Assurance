@@ -8,6 +8,7 @@ use provenance::ProvenanceRecord;
 pub struct RiskAssessmentEvidence {
     pub request_id: String,
     pub request_digest: String,
+    pub target_id: String,
     pub status: RiskAssessmentStatus,
     pub principal_id: PrincipalId,
     pub creator_id: CreatorId,
