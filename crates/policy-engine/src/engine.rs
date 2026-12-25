@@ -91,5 +91,5 @@ impl RiskAssessmentEngine {
 
 fn valid_blake3_digest(value: &str) -> bool {
     let Some(hex) = value.strip_prefix("blake3:") else { return false };
-    hex.len() == 64 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
+    hex.len() == 128 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
