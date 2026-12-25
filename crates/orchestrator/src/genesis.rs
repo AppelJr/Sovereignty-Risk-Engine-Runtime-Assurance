@@ -30,7 +30,7 @@ pub struct ParallelRiskAssessment {
     pub route: Route,
 }
 
-pub fn evaluate_genesis_task(
+pub fn assess_genesis_task(
     engine: &RiskAssessmentEngine,
     principal: &Principal,
     task: &GenesisTaskRef,
@@ -134,7 +134,7 @@ mod tests {
     #[test]
     fn authorization_subject_creator_and_provenance_are_separate() {
         let engine = PolicyEngine::new("parallel-12-test");
-        let result = evaluate_genesis_task(&engine, &principal(true, Some("repository/*")), &task()).unwrap();
+        let result = assess_genesis_task(&engine, &principal(true, Some("repository/*")), &task()).unwrap();
         assert_eq!(result.assessment.status, RiskAssessmentStatus::NoRiskFlag);
         assert_eq!(result.route, Route::ContinueToGate);
         assert_eq!(result.assessment.principal_id.0, "principal:operator");
@@ -148,7 +148,7 @@ mod tests {
     #[test]
     fn creator_identity_does_not_grant_authorization() {
         let engine = PolicyEngine::new("parallel-12-test");
-        let result = evaluate_genesis_task(&engine, &principal(true, None), &task()).unwrap();
+        let result = assess_genesis_task(&engine, &principal(true, None), &task()).unwrap();
         assert_eq!(result.evidence.creator_id.0, "creator:artifact-author");
         assert_eq!(result.evidence.decision, RiskAssessmentStatus::RiskFlag);
         assert_eq!(result.route, Route::Reject);
@@ -157,7 +157,7 @@ mod tests {
     #[test]
     fn disabled_audit_fails_closed() {
         let engine = PolicyEngine::new("parallel-12-test");
-        let result = evaluate_genesis_task(&engine, &principal(false, Some("repository/*")), &task()).unwrap();
+        let result = assess_genesis_task(&engine, &principal(false, Some("repository/*")), &task()).unwrap();
         assert_eq!(result.evidence.decision, AuthorizationDecision::Denied);
         assert_eq!(result.route, Route::Reject);
     }
@@ -168,7 +168,7 @@ mod tests {
         let mut value = task();
         value.requester_id = PrincipalId("principal:other".into());
         assert_eq!(
-            evaluate_genesis_task(&engine, &principal(true, Some("repository/*")), &value),
+            assess_genesis_task(&engine, &principal(true, Some("repository/*")), &value),
             Err("requester does not match authenticated principal")
         );
     }
@@ -179,7 +179,7 @@ mod tests {
         let mut value = task();
         value.creator_id = CreatorId(" ".into());
         assert_eq!(
-            evaluate_genesis_task(&engine, &principal(true, Some("repository/*")), &value),
+            assess_genesis_task(&engine, &principal(true, Some("repository/*")), &value),
             Err("creator identity required")
         );
     }
@@ -190,7 +190,7 @@ mod tests {
         let mut value = task();
         value.provenance.artifact_digest = ArtifactDigest("not-a-digest".into());
         assert_eq!(
-            evaluate_genesis_task(&engine, &principal(true, Some("repository/*")), &value),
+            assess_genesis_task(&engine, &principal(true, Some("repository/*")), &value),
             Err("invalid provenance record")
         );
     }
@@ -201,7 +201,7 @@ mod tests {
         let mut value = task();
         value.provenance.source_ref = SourceRef(String::new());
         assert_eq!(
-            evaluate_genesis_task(&engine, &principal(true, Some("repository/*")), &value),
+            assess_genesis_task(&engine, &principal(true, Some("repository/*")), &value),
             Err("invalid provenance record")
         );
     }
@@ -217,7 +217,7 @@ mod tests {
     #[test]
     fn scope_mismatch_denies_dispatch() {
         let engine = PolicyEngine::new("parallel-12-test");
-        let result = evaluate_genesis_task(&engine, &principal(true, Some("repository/write")), &task()).unwrap();
+        let result = assess_genesis_task(&engine, &principal(true, Some("repository/write")), &task()).unwrap();
         assert_eq!(result.evidence.decision, AuthorizationDecision::Denied);
         assert_eq!(result.route, Route::Reject);
     }
