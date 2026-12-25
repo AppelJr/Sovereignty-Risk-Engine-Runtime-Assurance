@@ -119,9 +119,9 @@ pub trait OwnerReplayGuard {
 }
 
 impl RiskAssessmentEngine {
-    /// Apply a signed human-owner ACCEPT/DENY to an exact pending or
-    /// capability-mismatch request. It cannot override principal mismatch or
-    /// audit-required policy. Both ML-DSA-87 and Ed25519 proofs are mandatory.
+    /// Verify and attach signed human-owner ACCEPT/DENY evidence to an exact
+    /// pending or capability-mismatch request. This does not grant execution.
+    /// Both ML-DSA-87 and Ed25519 proofs are mandatory.
     pub fn assess_with_owner_approval<V, K, R>(
         &self,
         principal: &Principal,
@@ -375,7 +375,7 @@ mod tests {
     }
 
     fn context() -> RiskAssessmentContext {
-        AuthorizationContext {
+        RiskAssessmentContext {
             creator_id: CreatorId("creator:session".into()),
             provenance: ProvenanceRecord {
                 source_ref: SourceRef("source:owner-request".into()),
@@ -419,7 +419,7 @@ mod tests {
     #[test]
     fn owner_accept_is_evidence_not_final_authorization() {
         let principal = principal();
-        let request = AuthorizationRequest {
+        let request = RiskAssessmentRequest {
             request_id: "request-0001".into(),
             request_digest: format!("blake3:{}", "a".repeat(64)),
             principal_id: principal.id.clone(),
@@ -440,13 +440,13 @@ mod tests {
     #[test]
     fn owner_deny_is_preserved_as_evidence() {
         let principal = principal();
-        let request = AuthorizationRequest {
+        let request = RiskAssessmentRequest {
             request_id: "request-0002".into(),
             request_digest: format!("blake3:{}", "b".repeat(64)),
             principal_id: principal.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
         };
-        let result = PolicyEngine::new("1.1").authorize_with_owner_approval(
+        let result = RiskAssessmentEngine::new("1.1").assess_with_owner_approval(
             &principal, &request, &context(), Some(&approval(&request, OwnerDecision::Deny)),
             &TestVerifier, &TestOwnerKeyRegistry, &TestReplayGuard::default(),
         ).unwrap();
@@ -457,7 +457,7 @@ mod tests {
     #[test]
     fn replayed_owner_nonce_is_rejected() {
         let principal = principal();
-        let request = AuthorizationRequest {
+        let request = RiskAssessmentRequest {
             request_id: "request-0003".into(),
             request_digest: format!("blake3:{}", "c".repeat(64)),
             principal_id: principal.id.clone(),
@@ -465,10 +465,10 @@ mod tests {
         };
         let signed = approval(&request, OwnerDecision::Accept);
         let guard = TestReplayGuard::default();
-        let engine = PolicyEngine::new("1.1");
-        engine.authorize_with_owner_approval(&principal, &request, &context(), Some(&signed), &TestVerifier, &TestOwnerKeyRegistry, &guard).unwrap();
+        let engine = RiskAssessmentEngine::new("1.1");
+        engine.assess_with_owner_approval(&principal, &request, &context(), Some(&signed), &TestVerifier, &TestOwnerKeyRegistry, &guard).unwrap();
         assert_eq!(
-            engine.authorize_with_owner_approval(&principal, &request, &context(), Some(&signed), &TestVerifier, &TestOwnerKeyRegistry, &guard),
+            engine.assess_with_owner_approval(&principal, &request, &context(), Some(&signed), &TestVerifier, &TestOwnerKeyRegistry, &guard),
             Err(OwnerApprovalError::ReplayDetected)
         );
     }
@@ -477,14 +477,14 @@ mod tests {
     fn owner_cannot_authorize_another_owners_principal() {
         let mut principal = principal();
         principal.governance_owner = IdentityId("different-owner".into());
-        let request = AuthorizationRequest {
+        let request = RiskAssessmentRequest {
             request_id: "request-0004".into(),
             request_digest: format!("blake3:{}", "d".repeat(64)),
             principal_id: principal.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
         };
         assert_eq!(
-            PolicyEngine::new("1.1").authorize_with_owner_approval(
+            RiskAssessmentEngine::new("1.1").assess_with_owner_approval(
                 &principal, &request, &context(), Some(&approval(&request, OwnerDecision::Accept)),
                 &TestVerifier, &TestOwnerKeyRegistry, &TestReplayGuard::default(),
             ),
@@ -496,24 +496,24 @@ mod tests {
     fn owner_cannot_override_audit_required_denial() {
         let mut principal = principal();
         principal.audit_enabled = false;
-        let request = AuthorizationRequest {
+        let request = RiskAssessmentRequest {
             request_id: "request-0005".into(),
             request_digest: format!("blake3:{}", "e".repeat(64)),
             principal_id: principal.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
         };
-        let result = PolicyEngine::new("1.1").authorize_with_owner_approval(
+        let result = RiskAssessmentEngine::new("1.1").assess_with_owner_approval(
             &principal, &request, &context(), Some(&approval(&request, OwnerDecision::Accept)),
             &TestVerifier, &TestOwnerKeyRegistry, &TestReplayGuard::default(),
         ).unwrap();
-        assert_eq!(result.decision, AuthorizationDecision::Denied);
+        assert_eq!(result.status, RiskAssessmentStatus::OwnerDenied);
         assert_eq!(result.rule, "audit-required");
     }
 
     #[test]
     fn policy_version_mismatch_is_rejected() {
         let principal = principal();
-        let request = AuthorizationRequest {
+        let request = RiskAssessmentRequest {
             request_id: "request-policy-version".into(),
             request_digest: format!("blake3:{}", "1".repeat(64)),
             principal_id: principal.id.clone(),
@@ -521,7 +521,7 @@ mod tests {
         };
         let signed = approval(&request, OwnerDecision::Accept);
         assert_eq!(
-            PolicyEngine::new("1.2").authorize_with_owner_approval(
+            RiskAssessmentEngine::new("1.2").assess_with_owner_approval(
                 &principal, &request, &context(), Some(&signed), &TestVerifier,
                 &TestOwnerKeyRegistry, &TestReplayGuard::default(),
             ),
@@ -532,7 +532,7 @@ mod tests {
     #[test]
     fn unregistered_owner_key_is_rejected() {
         let principal = principal();
-        let request = AuthorizationRequest {
+        let request = RiskAssessmentRequest {
             request_id: "request-unregistered-key".into(),
             request_digest: format!("blake3:{}", "2".repeat(64)),
             principal_id: principal.id.clone(),
@@ -542,7 +542,7 @@ mod tests {
         signed.primary_signature.key_id = "unregistered-key".into();
         signed.primary_signature.signature = "signed:unregistered-key".into();
         assert_eq!(
-            PolicyEngine::new("1.1").authorize_with_owner_approval(
+            RiskAssessmentEngine::new("1.1").assess_with_owner_approval(
                 &principal, &request, &context(), Some(&signed), &TestVerifier,
                 &TestOwnerKeyRegistry, &TestReplayGuard::default(),
             ),
@@ -553,7 +553,7 @@ mod tests {
     #[test]
     fn expired_owner_approval_is_rejected() {
         let principal = principal();
-        let request = AuthorizationRequest {
+        let request = RiskAssessmentRequest {
             request_id: "request-expired".into(),
             request_digest: format!("blake3:{}", "3".repeat(64)),
             principal_id: principal.id.clone(),
@@ -562,7 +562,7 @@ mod tests {
         let mut signed = approval(&request, OwnerDecision::Accept);
         signed.expires_at_epoch = signed.issued_at_epoch;
         assert_eq!(
-            PolicyEngine::new("1.1").authorize_with_owner_approval(
+            RiskAssessmentEngine::new("1.1").assess_with_owner_approval(
                 &principal, &request, &context(), Some(&signed), &TestVerifier,
                 &TestOwnerKeyRegistry, &TestReplayGuard::default(),
             ),
@@ -573,7 +573,7 @@ mod tests {
     #[test]
     fn owner_cannot_expand_scope() {
         let principal = principal();
-        let request = AuthorizationRequest {
+        let request = RiskAssessmentRequest {
             request_id: "request-0006".into(),
             request_digest: format!("blake3:{}", "f".repeat(64)),
             principal_id: principal.id.clone(),
@@ -582,7 +582,7 @@ mod tests {
         let mut signed = approval(&request, OwnerDecision::Accept);
         signed.scope = "workspace/*".into();
         assert_eq!(
-            PolicyEngine::new("1.1").authorize_with_owner_approval(
+            RiskAssessmentEngine::new("1.1").assess_with_owner_approval(
                 &principal, &request, &context(), Some(&signed), &TestVerifier, &TestOwnerKeyRegistry, &TestReplayGuard::default(),
             ),
             Err(OwnerApprovalError::OperationMismatch)
