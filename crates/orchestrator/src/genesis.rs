@@ -85,7 +85,7 @@ pub fn genesis_request_digest(task: &GenesisTaskRef) -> String {
 
 pub(crate) fn valid_task_digest(value: &str) -> bool {
     let hex = value;
-    hex.len() == 128 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
+    hex.len() == 128 && hex.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 #[cfg(test)]
