@@ -1,5 +1,5 @@
 //! Genesis adapter for verifying signed human-owner decision evidence.
-use crate::genesis::{genesis_request_digest, GenesisTaskRef, ParallelRiskAssessment};
+use crate::genesis::{genesis_request_digest, valid_task_digest, GenesisTaskRef, ParallelRiskAssessment};
 use crate::{LocalOrchestrator, Route};
 use evidence_contract::SignatureVerifier;
 use policy_engine::{
@@ -33,6 +33,7 @@ where
     let request = RiskAssessmentRequest {
         request_id: task.task_id.clone(),
         request_digest: genesis_request_digest(task),
+        target_id: task.target.clone(),
         principal_id: task.requester_id.clone(),
         operation: Capability::new(CapabilityAction::Analyze, task.scope.clone()),
     };
@@ -64,7 +65,9 @@ fn validate_task(principal: &Principal, task: &GenesisTaskRef) -> Result<(), &'s
     if task.task_id.trim().is_empty()
         || task.requester_id.0.trim().is_empty()
         || task.intent.trim().is_empty()
+        || task.target.trim().is_empty()
         || task.scope.trim().is_empty()
+        || !valid_task_digest(&task.task_digest)
     {
         return Err("malformed Genesis task reference");
     }
@@ -173,7 +176,9 @@ mod tests {
             requester_id: PrincipalId("principal:operator".into()),
             creator_id: CreatorId("creator:artifact-author".into()),
             intent: "analyze repository".into(),
+            target: "repo://Sovereignty-0ne/GitSovereign".into(),
             scope: "repository/read".into(),
+            task_digest: format!("blake3:{}", "a".repeat(128)),
             provenance: provenance(),
         }
     }
