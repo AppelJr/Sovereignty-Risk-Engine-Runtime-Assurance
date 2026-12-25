@@ -1,15 +1,14 @@
-use crate::{AuthorizationDecision, OwnerApprovalEvidence};
+use crate::{OwnerApprovalEvidence, RiskAssessmentStatus};
 use principal::{CreatorId, PrincipalId};
 use provenance::ProvenanceRecord;
 
-/// Decision evidence keeps the authorization subject, creator attribution,
-/// and source/process provenance in separate typed fields. No signer identity
-/// or authorization is inferred from provenance metadata.
+/// Risk assessment evidence keeps the subject, creator attribution, and provenance
+/// separate. It is an input to GateOne and never grants execution authority.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DecisionEvidence {
+pub struct RiskAssessmentEvidence {
     pub request_id: String,
     pub request_digest: String,
-    pub decision: AuthorizationDecision,
+    pub status: RiskAssessmentStatus,
     pub principal_id: PrincipalId,
     pub creator_id: CreatorId,
     pub provenance: ProvenanceRecord,
