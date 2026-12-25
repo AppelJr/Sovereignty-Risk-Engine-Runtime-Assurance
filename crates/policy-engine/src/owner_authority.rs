@@ -27,6 +27,7 @@ pub struct OwnerApproval {
     pub principal_id: PrincipalId,
     pub request_id: String,
     pub request_digest: String,
+    pub target_id: String,
     pub decision_id: String,
     pub policy_version: String,
     pub operation: String,
@@ -49,6 +50,7 @@ impl OwnerApproval {
             &self.principal_id.0,
             &self.request_id,
             &self.request_digest,
+            &self.target_id,
             &self.decision_id,
             &self.policy_version,
             &self.operation,
@@ -67,6 +69,7 @@ pub struct OwnerApprovalEvidence {
     pub decision: OwnerDecision,
     pub decision_id: String,
     pub request_digest: String,
+    pub target_id: String,
     pub policy_version: String,
     pub primary_key_id: String,
     pub companion_key_id: String,
@@ -81,6 +84,7 @@ pub enum OwnerApprovalError<E, K, R> {
     OwnerMismatch,
     PrincipalMismatch,
     RequestMismatch,
+    TargetMismatch,
     PolicyVersionMismatch,
     OperationMismatch,
     NotYetValid,
@@ -167,6 +171,9 @@ impl RiskAssessmentEngine {
         if approval.request_digest != request.request_digest {
             return Err(OwnerApprovalError::RequestMismatch);
         }
+        if approval.target_id != request.target_id {
+            return Err(OwnerApprovalError::TargetMismatch);
+        }
         if approval.policy_version != evidence.policy_version {
             return Err(OwnerApprovalError::PolicyVersionMismatch);
         }
@@ -251,6 +258,7 @@ impl RiskAssessmentEngine {
             decision: approval.decision,
             decision_id: approval.decision_id.clone(),
             request_digest: approval.request_digest.clone(),
+            target_id: approval.target_id.clone(),
             policy_version: approval.policy_version.clone(),
             primary_key_id: approval.primary_signature.key_id.clone(),
             companion_key_id: approval.companion_signature.key_id.clone(),
@@ -393,6 +401,7 @@ mod tests {
             principal_id: request.principal_id.clone(),
             request_id: request.request_id.clone(),
             request_digest: request.request_digest.clone(),
+            target_id: request.target_id.clone(),
             decision_id: "owner-decision-0001".into(),
             policy_version: "1.1".into(),
             operation: capability_action_name(&request.operation.action).into(),
