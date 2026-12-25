@@ -430,7 +430,7 @@ mod tests {
             &TestVerifier, &TestOwnerKeyRegistry, &TestReplayGuard::default(),
         ).unwrap();
         assert_eq!(result.status, RiskAssessmentStatus::OwnerApprovalVerified);
-        assert_eq!(result.rule, "owner-signed-accept");
+        assert_eq!(result.rule, "owner-approval-evidence-verified-accept");
         let proof = result.owner_approval.unwrap();
         assert_eq!(proof.authority_id.0, "human-owner:root");
         assert_eq!(proof.primary_key_id, "owner-mldsa87-key");
@@ -451,7 +451,7 @@ mod tests {
             &TestVerifier, &TestOwnerKeyRegistry, &TestReplayGuard::default(),
         ).unwrap();
         assert_eq!(result.status, RiskAssessmentStatus::OwnerDenied);
-        assert_eq!(result.rule, "owner-signed-deny");
+        assert_eq!(result.rule, "owner-approval-evidence-verified-deny");
     }
 
     #[test]
@@ -493,7 +493,7 @@ mod tests {
     }
 
     #[test]
-    fn owner_cannot_override_audit_required_denial() {
+    fn owner_approval_cannot_override_audit_required_risk_flag() {
         let mut principal = principal();
         principal.audit_enabled = false;
         let request = RiskAssessmentRequest {
@@ -506,8 +506,9 @@ mod tests {
             &principal, &request, &context(), Some(&approval(&request, OwnerDecision::Accept)),
             &TestVerifier, &TestOwnerKeyRegistry, &TestReplayGuard::default(),
         ).unwrap();
-        assert_eq!(result.status, RiskAssessmentStatus::OwnerDenied);
+        assert_eq!(result.status, RiskAssessmentStatus::RiskFlag);
         assert_eq!(result.rule, "audit-required");
+        assert!(result.owner_approval.is_none());
     }
 
     #[test]
