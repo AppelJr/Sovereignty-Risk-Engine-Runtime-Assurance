@@ -86,7 +86,7 @@ mod tests {
     }
 
     #[test]
-    fn 256_bit_blake3_request_digest_is_rejected() {
+    fn blake3_256_bit_request_digest_is_rejected() {
         let value = principal();
         let request = RiskAssessmentRequest {
             request_id: "request-wrong-digest-width".into(),
