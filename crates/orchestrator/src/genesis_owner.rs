@@ -187,6 +187,7 @@ mod tests {
         let request = RiskAssessmentRequest {
             request_id: task.task_id.clone(),
             request_digest: genesis_request_digest(task),
+            target_id: task.target.clone(),
             principal_id: task.requester_id.clone(),
             operation: Capability::new(CapabilityAction::Analyze, task.scope.clone()),
         };
@@ -196,6 +197,7 @@ mod tests {
             principal_id: request.principal_id,
             request_id: request.request_id,
             request_digest: request.request_digest,
+            target_id: request.target_id,
             decision_id: "decision:genesis-owner-0001".into(),
             policy_version: "parallel-12-test".into(),
             operation: "analyze".into(),
