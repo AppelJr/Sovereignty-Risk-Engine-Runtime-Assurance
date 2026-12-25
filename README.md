@@ -14,7 +14,7 @@ This repository is offline-first and provider-neutral. It does not hard-code ven
 
 The current Rust workspace does **not** contain a SCAR ledger crate, SQLite migration layer, append-only SQLite storage, or a payload-bound idempotency registry. Those capabilities must not be represented as implemented by this workspace. The README's earlier Python idempotency and SQLite SCAR claims were not supported by the tracked workspace and are removed here.
 
-The workspace also does not implement cryptographic signatures or prove that provenance references are authentic. The new provenance type validates required source/process references and SHA-256-shaped digest fields only. It does not recompute digests, establish ownership, or verify signatures.
+The workspace also does not implement cryptographic signatures or prove that provenance references are authentic. The new provenance type validates required source/process references and SHA-256-shaped artifact/envelope digest fields only. The task-bound request digest is a separate BLAKE3-512 value passed through unchanged from Genesis v3; the Risk Engine does not recompute the envelope digest. It does not recompute digests, establish ownership, or verify signatures.
 
 ## Identity / authorization / provenance separation
 
