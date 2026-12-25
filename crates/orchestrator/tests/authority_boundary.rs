@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
     use orchestrator::{LocalOrchestrator, Route};
-    use policy_engine::{AuthorizationContext, AuthorizationContextError, AuthorizationDecision, AuthorizationRequest, PolicyEngine};
+    use policy_engine::{RiskAssessmentContext, RiskAssessmentContextError, RiskAssessmentStatus, RiskAssessmentRequest, RiskAssessmentEngine};
     use principal::{
         Capability, CapabilityAction, CreatorId, IdentityId, NetworkBoundary, Principal, PrincipalId,
         PrincipalType, Role, RuntimeVersion,
@@ -23,7 +23,7 @@ mod tests {
         }
     }
 
-    fn context() -> AuthorizationContext {
+    fn context() -> RiskAssessmentContext {
         AuthorizationContext {
             creator_id: CreatorId("human-owner".into()),
             provenance: provenance::ProvenanceRecord {
@@ -36,17 +36,17 @@ mod tests {
     }
 
     #[test]
-    fn policy_engine_emits_auditable_evidence() {
+    fn risk_engine_emits_non_authoritative_assessment_evidence() {
         let value = principal();
-        let request = AuthorizationRequest {
+        let request = RiskAssessmentRequest {
             request_id: "request-analyze-a".into(),
             request_digest: format!("blake3:{}", "a".repeat(64)),
             principal_id: value.id.clone(),
             operation: Capability::new(CapabilityAction::Analyze, "workspace/project-a"),
         };
-        let evidence = PolicyEngine::new("1.0").authorize(&value, &request, &context()).unwrap();
+        let evidence = RiskAssessmentEngine::new("1.0").assess(&value, &request, &context()).unwrap();
 
-        assert_eq!(evidence.decision, AuthorizationDecision::Allowed);
+        assert_eq!(evidence.status, RiskAssessmentStatus::NoRiskFlag);
         assert_eq!(evidence.policy_version, "1.0");
         assert_eq!(evidence.rule, "scoped-capability-match");
     }
@@ -62,7 +62,7 @@ mod tests {
         };
         assert_eq!(
             PolicyEngine::new("1.0").authorize(&value, &request, &context()),
-            Err(AuthorizationContextError::MissingRequestId)
+            Err(RiskAssessmentContextError::MissingRequestId)
         );
     }
 
@@ -77,7 +77,7 @@ mod tests {
         };
         let evidence = PolicyEngine::new("1.0").authorize(&value, &request, &context()).unwrap();
 
-        assert_eq!(evidence.decision, AuthorizationDecision::Denied);
+        assert_eq!(evidence.decision, RiskAssessmentStatus::RiskFlag);
     }
 
     #[test]
@@ -91,7 +91,7 @@ mod tests {
         };
         assert_eq!(
             PolicyEngine::new("1.0").authorize(&value, &request, &context()).unwrap().decision,
-            AuthorizationDecision::HumanApprovalRequired
+            RiskAssessmentStatus::HumanApprovalRequired
         );
     }
 
