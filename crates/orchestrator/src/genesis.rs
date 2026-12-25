@@ -83,7 +83,7 @@ pub fn genesis_request_digest(task: &GenesisTaskRef) -> String {
     task.task_digest.clone()
 }
 
-fn valid_task_digest(value: &str) -> bool {
+pub(crate) fn valid_task_digest(value: &str) -> bool {
     let Some(hex) = value.strip_prefix("blake3:") else { return false };
     hex.len() == 128 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
