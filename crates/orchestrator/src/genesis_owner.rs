@@ -15,14 +15,14 @@ pub enum GenesisOwnerApprovalError<E, K, R> {
 }
 
 pub fn assess_genesis_task_with_owner_approval<V, K, R>(
-    engine: &PolicyEngine,
+    engine: &RiskAssessmentEngine,
     principal: &Principal,
     task: &GenesisTaskRef,
     approval: Option<&OwnerApproval>,
     verifier: &V,
     key_registry: &K,
     replay_guard: &R,
-) -> Result<ParallelRiskDecision, GenesisOwnerApprovalError<V::Error, K::Error, R::Error>>
+) -> Result<ParallelRiskAssessment, GenesisOwnerApprovalError<V::Error, K::Error, R::Error>>
 where
     V: SignatureVerifier,
     K: OwnerKeyRegistry,
@@ -30,13 +30,13 @@ where
 {
     validate_task(principal, task).map_err(GenesisOwnerApprovalError::MalformedTask)?;
 
-    let request = AuthorizationRequest {
+    let request = RiskAssessmentRequest {
         request_id: task.task_id.clone(),
         request_digest: genesis_request_digest(task),
         principal_id: task.requester_id.clone(),
         operation: Capability::new(CapabilityAction::Analyze, task.scope.clone()),
     };
-    let context = AuthorizationContext {
+    let context = RiskAssessmentContext {
         creator_id: task.creator_id.clone(),
         provenance: task.provenance.clone(),
     };
@@ -53,7 +53,7 @@ where
         .map_err(GenesisOwnerApprovalError::OwnerApproval)?;
     let route = LocalOrchestrator::route(assessment.status);
 
-    Ok(ParallelRiskDecision {
+    Ok(ParallelRiskAssessment {
         task_id: task.task_id.clone(),
         assessment,
         route,
@@ -179,7 +179,7 @@ mod tests {
     }
 
     fn approval(task: &GenesisTaskRef) -> OwnerApproval {
-        let request = AuthorizationRequest {
+        let request = RiskAssessmentRequest {
             request_id: task.task_id.clone(),
             request_digest: genesis_request_digest(task),
             principal_id: task.requester_id.clone(),
@@ -218,7 +218,7 @@ mod tests {
     fn signed_owner_accept_is_connected_to_genesis_dispatch() {
         let task = task();
         let result = evaluate_genesis_task_with_owner_approval(
-            &PolicyEngine::new("parallel-12-test"),
+            &RiskAssessmentEngine::new("parallel-12-test"),
             &principal(),
             &task,
             Some(&approval(&task)),
@@ -230,7 +230,7 @@ mod tests {
         assert_eq!(result.assessment.status, policy_engine::RiskAssessmentStatus::OwnerApprovalVerified);
         assert_eq!(result.route, Route::ContinueToGate);
         assert_eq!(result.assessment.request_digest, genesis_request_digest(&task));
-        assert_eq!(result.evidence.owner_approval.unwrap().authority_id.0, "owner:root");
+        assert_eq!(result.assessment.owner_approval.unwrap().authority_id.0, "owner:root");
     }
 
     #[test]
@@ -240,7 +240,7 @@ mod tests {
         let mut changed = original;
         changed.intent = "different task intent".into();
         let result = evaluate_genesis_task_with_owner_approval(
-            &PolicyEngine::new("parallel-12-test"),
+            &RiskAssessmentEngine::new("parallel-12-test"),
             &principal(),
             &changed,
             Some(&signed),
