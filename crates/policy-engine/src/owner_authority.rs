@@ -430,7 +430,7 @@ mod tests {
         let principal = principal();
         let request = RiskAssessmentRequest {
             request_id: "request-0001".into(),
-            request_digest: format!("blake3:{}", "a".repeat(128)),
+            request_digest: "a".repeat(128),
             target_id: "workspace/a".into(),
             principal_id: principal.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
@@ -452,7 +452,7 @@ mod tests {
         let principal = principal();
         let request = RiskAssessmentRequest {
             request_id: "request-0002".into(),
-            request_digest: format!("blake3:{}", "b".repeat(128)),
+            request_digest: "b".repeat(128),
             target_id: "workspace/a".into(),
             principal_id: principal.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
@@ -470,7 +470,7 @@ mod tests {
         let principal = principal();
         let request = RiskAssessmentRequest {
             request_id: "request-0003".into(),
-            request_digest: format!("blake3:{}", "c".repeat(128)),
+            request_digest: "c".repeat(128),
             target_id: "workspace/a".into(),
             principal_id: principal.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
@@ -491,7 +491,7 @@ mod tests {
         principal.governance_owner = IdentityId("different-owner".into());
         let request = RiskAssessmentRequest {
             request_id: "request-0004".into(),
-            request_digest: format!("blake3:{}", "d".repeat(128)),
+            request_digest: "d".repeat(128),
             target_id: "workspace/a".into(),
             principal_id: principal.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
@@ -511,7 +511,7 @@ mod tests {
         principal.audit_enabled = false;
         let request = RiskAssessmentRequest {
             request_id: "request-0005".into(),
-            request_digest: format!("blake3:{}", "e".repeat(128)),
+            request_digest: "e".repeat(128),
             target_id: "workspace/a".into(),
             principal_id: principal.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
@@ -530,7 +530,7 @@ mod tests {
         let principal = principal();
         let request = RiskAssessmentRequest {
             request_id: "request-policy-version".into(),
-            request_digest: format!("blake3:{}", "1".repeat(128)),
+            request_digest: "1".repeat(128),
             target_id: "workspace/a".into(),
             principal_id: principal.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
@@ -550,7 +550,7 @@ mod tests {
         let principal = principal();
         let request = RiskAssessmentRequest {
             request_id: "request-unregistered-key".into(),
-            request_digest: format!("blake3:{}", "2".repeat(128)),
+            request_digest: "2".repeat(128),
             target_id: "workspace/a".into(),
             principal_id: principal.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
@@ -572,7 +572,7 @@ mod tests {
         let principal = principal();
         let request = RiskAssessmentRequest {
             request_id: "request-expired".into(),
-            request_digest: format!("blake3:{}", "3".repeat(128)),
+            request_digest: "3".repeat(128),
             target_id: "workspace/a".into(),
             principal_id: principal.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
@@ -593,7 +593,7 @@ mod tests {
         let principal = principal();
         let request = RiskAssessmentRequest {
             request_id: "request-target-binding".into(),
-            request_digest: format!("blake3:{}", "4".repeat(128)),
+            request_digest: "4".repeat(128),
             target_id: "workspace/a".into(),
             principal_id: principal.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
@@ -614,7 +614,7 @@ mod tests {
         let principal = principal();
         let request = RiskAssessmentRequest {
             request_id: "request-0006".into(),
-            request_digest: format!("blake3:{}", "f".repeat(128)),
+            request_digest: "f".repeat(128),
             target_id: "workspace/a".into(),
             principal_id: principal.id.clone(),
             operation: Capability::new(CapabilityAction::GenerateOutput, "workspace/a"),
