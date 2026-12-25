@@ -2,10 +2,10 @@ use principal::{Capability, CreatorId, Principal, PrincipalId};
 use provenance::{ProvenanceError, ProvenanceRecord};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::{AuthorizationDecision, DecisionEvidence};
+use crate::{RiskAssessmentEvidence, RiskAssessmentStatus};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AuthorizationRequest {
+pub struct RiskAssessmentRequest {
     pub request_id: String,
     pub request_digest: String,
     pub principal_id: PrincipalId,
@@ -13,23 +13,23 @@ pub struct AuthorizationRequest {
 }
 
 /// Attribution and provenance are required evidence inputs, but neither grants
-/// permission. The policy decision is derived only from the authenticated
+/// permission. The risk assessment is derived only from the authenticated
 /// principal, its capabilities, and the policy rules.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AuthorizationContext {
+pub struct RiskAssessmentContext {
     pub creator_id: CreatorId,
     pub provenance: ProvenanceRecord,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AuthorizationContextError {
+pub enum RiskAssessmentContextError {
     MissingRequestId,
     MissingRequestDigest,
     MissingCreator,
     InvalidProvenance(ProvenanceError),
 }
 
-pub struct PolicyEngine {
+pub struct RiskAssessmentEngine {
     policy_version: String,
 }
 
@@ -38,12 +38,12 @@ impl PolicyEngine {
         Self { policy_version: policy_version.into() }
     }
 
-    pub fn authorize(
+    pub fn assess(
         &self,
         principal: &Principal,
         request: &AuthorizationRequest,
         context: &AuthorizationContext,
-    ) -> Result<DecisionEvidence, AuthorizationContextError> {
+    ) -> Result<RiskAssessmentEvidence, AuthorizationContextError> {
         if request.request_id.trim().is_empty() {
             return Err(AuthorizationContextError::MissingRequestId);
         }
@@ -56,14 +56,14 @@ impl PolicyEngine {
         context.provenance.validate()
             .map_err(AuthorizationContextError::InvalidProvenance)?;
 
-        let (decision, rule) = if principal.id != request.principal_id {
-            (AuthorizationDecision::Denied, "principal-mismatch")
+        let (status, rule) = if principal.id != request.principal_id {
+            (RiskAssessmentStatus::RiskFlag, "principal-mismatch")
         } else if !principal.audit_enabled {
             (AuthorizationDecision::Denied, "audit-required")
         } else if matches!(request.operation.action, principal::CapabilityAction::GenerateOutput) {
-            (AuthorizationDecision::HumanApprovalRequired, "human-approval-required")
+            (RiskAssessmentStatus::HumanApprovalRequired, "human-approval-required")
         } else if principal.has_capability(&request.operation, SystemTime::now()) {
-            (AuthorizationDecision::Allowed, "scoped-capability-match")
+            (RiskAssessmentStatus::NoRiskFlag, "scoped-capability-match")
         } else {
             (AuthorizationDecision::Denied, "capability-or-scope-mismatch")
         };
@@ -76,7 +76,7 @@ impl PolicyEngine {
         Ok(DecisionEvidence {
             request_id: request.request_id.clone(),
             request_digest: request.request_digest.clone(),
-            decision,
+            status,
             principal_id: principal.id.clone(),
             creator_id: context.creator_id.clone(),
             provenance: context.provenance.clone(),
