@@ -1,16 +1,22 @@
-use policy_engine::AuthorizationDecision;
+use policy_engine::RiskAssessmentStatus;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Route { Dispatch, Reject, Escalate }
+pub enum Route {
+    ContinueToGate,
+    Reject,
+    Escalate,
+}
 
 pub struct LocalOrchestrator;
 
 impl LocalOrchestrator {
-    pub fn route(decision: AuthorizationDecision) -> Route {
-        match decision {
-            AuthorizationDecision::Allowed => Route::Dispatch,
-            AuthorizationDecision::Denied => Route::Reject,
-            AuthorizationDecision::HumanApprovalRequired => Route::Escalate,
+    /// Route assessment evidence to GateOne; this layer never dispatches tools.
+    pub fn route(status: RiskAssessmentStatus) -> Route {
+        match status {
+            RiskAssessmentStatus::NoRiskFlag
+            | RiskAssessmentStatus::OwnerApprovalVerified => Route::ContinueToGate,
+            RiskAssessmentStatus::RiskFlag | RiskAssessmentStatus::OwnerDenied => Route::Reject,
+            RiskAssessmentStatus::HumanApprovalRequired => Route::Escalate,
         }
     }
 }
