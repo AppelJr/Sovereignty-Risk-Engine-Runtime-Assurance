@@ -8,4 +8,3 @@ principal = { path = "../principal" }
 policy-engine = { path = "../policy-engine" }
 provenance = { path = "../provenance" }
 evidence-contract = { path = "../evidence-contract" }
-blake3 = "1.8.2"
