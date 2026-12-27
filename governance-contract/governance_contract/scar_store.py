@@ -6,6 +6,7 @@ from pathlib import Path
 from threading import RLock
 from typing import Any, Mapping
 
+from .attribution import validate_scar_attribution
 from .canonical import scar_hash, verify_scar_chain, verify_scar_event_hash
 
 
@@ -24,6 +25,11 @@ class SQLiteScarStore:
             raise ValueError("SCAR event requires transaction_id")
         if not isinstance(scar_id, str) or not scar_id:
             raise ValueError("SCAR event requires scar_id")
+
+        # New writes must carry all three independent attribution planes.
+        # Existing historical rows remain immutable and verifiable.
+        validate_scar_attribution(candidate)
+
         with self._lock, self._connect() as connection:
             previous = connection.execute("SELECT event_hash FROM scar_events WHERE transaction_id=? ORDER BY sequence DESC LIMIT 1", (transaction_id,)).fetchone()
             expected_previous = previous[0] if previous else None

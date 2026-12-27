@@ -2,7 +2,9 @@
 resolver = "2"
 members = [
     "crates/principal",
+    "crates/provenance",
     "crates/policy-engine",
     "crates/orchestrator",
     "crates/council",
+    "crates/evidence-contract",
 ]
