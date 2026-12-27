@@ -1,3 +1,4 @@
+[![Rust](https://github.com/Sovereignty-0ne/Sovereignty-Risk-Engine-Runtime-Assurance/actions/workflows/rust.yml/badge.svg)](https://github.com/Sovereignty-0ne/Sovereignty-Risk-Engine-Runtime-Assurance/actions/workflows/rust.yml) 
 # Sovereignty Risk Engine — Runtime Assurance
 
 This Rust workspace contains four existing crates plus the new typed provenance crate:
