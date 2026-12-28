@@ -7,4 +7,6 @@ members = [
     "crates/orchestrator",
     "crates/council",
     "crates/evidence-contract",
+    "crates/evidence-core",
+    "crates/evidence-harvard",
 ]
