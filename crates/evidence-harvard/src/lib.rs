@@ -172,6 +172,14 @@ mod tests {
         assert_eq!(first, second);
         assert_eq!(first.item_count, 49);
         assert_eq!(first.algorithm, "SHA-256");
+        assert_eq!(
+            digest_hex(&first.manifest_digest),
+            "d1b6d487cbff18dee27062df5fbd3c518ac88c7aa44cdea91744aae1ec17108d"
+        );
+        assert_eq!(
+            digest_hex(&first.corpus_id),
+            "1a87d0f89b2377a8fa57670fefeed5fdb3618eab782c3b056208e4253bd54b6d"
+        );
     }
 
     #[test]
