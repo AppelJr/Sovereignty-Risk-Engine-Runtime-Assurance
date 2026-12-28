@@ -16,14 +16,14 @@ use std::{
 #[cfg(unix)]
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 
-const FILE_MAGIC: &[u8] = b"SOVLEDGER\0\x01";
-const EVENT_DOMAIN: &[u8] = b"sovereignty-evidence-event-v1\0";
-const GENESIS_PAYLOAD: &[u8] = b"sovereignty-evidence-ledger-v1";
+const FILE_MAGIC: &[u8] = b"SOVLEDGER-BLAKE3-256\0\x01";
+const EVENT_DOMAIN: &[u8] = b"sovereignty-evidence-event-v1\0BLAKE3-256\0";
+const GENESIS_PAYLOAD: &[u8] = b"sovereignty-evidence-ledger-v1:BLAKE3-256";
 const MAX_EVENT_TYPE_BYTES: usize = 256;
 const MAX_PAYLOAD_BYTES: usize = 16 * 1024 * 1024;
 const MAX_RECORD_BODY_BYTES: usize = MAX_PAYLOAD_BYTES + MAX_EVENT_TYPE_BYTES + 128;
 
-/// BLAKE3's default 256-bit digest. This is the event-chain digest type.
+/// BLAKE3-256 digest. The algorithm identifier is bound into the file magic and event domain.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct Digest([u8; 32]);
 
@@ -370,7 +370,8 @@ impl FileLedger {
 }
 
 /// BLAKE3-256 event hash:
-/// BLAKE3(domain || canonical(sequence,event_type,payload) || previous_hash).
+/// BLAKE3(domain-with-algorithm-id || canonical(sequence,event_type,payload) || previous_hash).
+/// Payload bytes are hashed verbatim; callers must canonicalize them before append.
 pub fn hash_event(
     sequence: u64,
     event_type: &str,
