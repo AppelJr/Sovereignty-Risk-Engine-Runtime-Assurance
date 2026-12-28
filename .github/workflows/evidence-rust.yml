@@ -1,0 +1,43 @@
+name: Evidence Rust
+
+on:
+  pull_request:
+    paths:
+      - "Cargo.toml"
+      - "crates/evidence-core/**"
+      - "crates/evidence-harvard/**"
+      - ".github/workflows/evidence-rust.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Cargo.toml"
+      - "crates/evidence-core/**"
+      - "crates/evidence-harvard/**"
+      - ".github/workflows/evidence-rust.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout owner repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: Verify Rust toolchain
+        run: |
+          rustc --version
+          cargo --version
+          rustup component add rustfmt clippy
+
+      - name: Format new evidence crates
+        run: |
+          cargo fmt --manifest-path crates/evidence-core/Cargo.toml -- --check
+          cargo fmt --manifest-path crates/evidence-harvard/Cargo.toml -- --check
+
+      - name: Clippy evidence crates
+        run: cargo clippy -p evidence-core -p evidence-harvard --all-targets -- -D warnings
+
+      - name: Test workspace
+        run: cargo test --workspace
