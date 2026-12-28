@@ -242,6 +242,10 @@ impl FileLedger {
         #[cfg(unix)]
         options.mode(0o600);
         let lock = options.open(&self.lock_path)?;
+        #[cfg(unix)]
+        if lock.metadata()?.permissions().mode() & 0o077 != 0 {
+            return Err(LedgerError::InsecurePermissions);
+        }
         FileExt::lock_exclusive(&lock)?;
 
         let result = operation();
@@ -295,8 +299,11 @@ impl FileLedger {
                 .map_err(|error| truncated_if_eof(error, offset))?;
 
             let body_len = u32::from_be_bytes(length_bytes) as usize;
-            if body_len > MAX_RECORD_BODY_BYTES || body_len < 78 {
+            if body_len > MAX_RECORD_BODY_BYTES {
                 return Err(LedgerError::OversizedRecord);
+            }
+            if body_len < 78 {
+                return Err(LedgerError::InvalidRecordLength);
             }
             let mut body = vec![0u8; body_len];
             file.read_exact(&mut body)
@@ -549,8 +556,8 @@ fn encode_hex(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut output = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
-        output.push(HEX[(byte >> 4) as usize] as char);
-        output.push(HEX[(byte & 0x0f) as usize] as char);
+        output.push(HEX[(*byte >> 4) as usize] as char);
+        output.push(HEX[(*byte & 0x0f) as usize] as char);
     }
     output
 }
