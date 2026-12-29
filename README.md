@@ -1,4 +1,4 @@
-[![Rust](https://github.com/Sovereignty-0ne/Sovereignty-Risk-Engine-Runtime-Assurance/actions/workflows/rust.yml/badge.svg)](https://github.com/Sovereignty-0ne/Sovereignty-Risk-Engine-Runtime-Assurance/actions/workflows/rust.yml) 
+[![Rust](https://github.com/AppelJr/Sovereignty-Risk-Engine-Runtime-Assurance/actions/workflows/rust.yml/badge.svg)](https://github.com/AppelJr/Sovereignty-Risk-Engine-Runtime-Assurance/actions/workflows/rust.yml) 
 # Sovereignty Risk Engine — Runtime Assurance
 
 This Rust workspace contains four existing crates plus the new typed provenance crate:
@@ -48,4 +48,4 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-A new GitHub Actions workflow runs these checks on pull requests and pushes to main. Its result remains NOT_RUN until the workflow executes on the proposed branch.
+Main-branch Rust workflows have recently reported `startup_failure` before creating jobs, so their code-test status is BLOCKED rather than PASS. The `integration/parallel-12` branch adds an owner-repository workflow that runs Rust formatting, Clippy, the full Cargo workspace tests, and the Python governance-contract tests on Python 3.14. Its result remains NOT_RUN until that exact branch workflow completes.
