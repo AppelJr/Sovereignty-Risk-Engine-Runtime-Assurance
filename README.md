@@ -49,3 +49,13 @@ cargo test --workspace
 ```
 
 Main-branch Rust workflows have recently reported `startup_failure` before creating jobs, so their code-test status is BLOCKED rather than PASS. The `integration/parallel-12` branch adds an owner-repository workflow that runs Rust formatting, Clippy, the full Cargo workspace tests, and the Python governance-contract tests on Python 3.14. Its result remains NOT_RUN until that exact branch workflow completes.
+
+## Parallel-12 CI evidence — 2026-12-29
+
+- Integration PR: [#12](https://github.com/AppelJr/Sovereignty-Risk-Engine-Runtime-Assurance/pull/12).
+- Checked branch head: `bad90b46793032241eee21444c914a2e9f659d8c`.
+- [Run 52639797125](https://github.com/AppelJr/Sovereignty-Risk-Engine-Runtime-Assurance/actions/runs/52639797125) and [run 52639819090](https://github.com/AppelJr/Sovereignty-Risk-Engine-Runtime-Assurance/actions/runs/52639819090) both ended in `startup_failure` before any job was created.
+- Consequently, formatting, Clippy, Cargo tests, and Python governance-contract tests were **NOT_RUN** on those attempts. This is **BLOCKED / INSUFFICIENT_EVIDENCE**, not a source-test failure and not a PASS.
+- The workflow uses GitHub-hosted `ubuntu-latest` runners and first-party actions pinned by full commit SHA. No job log exists for either startup failure, so the underlying runner/startup cause is undetermined.
+
+This checkpoint records the failed attempts and triggers a fresh branch CI event. It changes documentation only; it does not modify runtime code, the default branch, or deployment state.
