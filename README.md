@@ -59,3 +59,5 @@ Main-branch Rust workflows have recently reported `startup_failure` before creat
 - The workflow uses GitHub-hosted `ubuntu-latest` runners and first-party actions pinned by full commit SHA. No job log exists for either startup failure, so the underlying runner/startup cause is undetermined.
 
 This checkpoint records the failed attempts and triggers a fresh branch CI event. It changes documentation only; it does not modify runtime code, the default branch, or deployment state.
+
+The documentation-only retry on the updated branch head `2e5d3a57871295317036e4cc3839795226f4919a` also failed before job creation: [run 52644139607](https://github.com/AppelJr/Sovereignty-Risk-Engine-Runtime-Assurance/actions/runs/52644139607), [run 52644144941](https://github.com/AppelJr/Sovereignty-Risk-Engine-Runtime-Assurance/actions/runs/52644144941), and [run 52644146319](https://github.com/AppelJr/Sovereignty-Risk-Engine-Runtime-Assurance/actions/runs/52644146319) all ended in `startup_failure`. No test, formatter, or Clippy job ran. The repeated startup failure remains **BLOCKED** with the cause undetermined; no source-code defect is inferred.
