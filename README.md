@@ -1,4 +1,4 @@
-[![Rust](https://github.com/Sovereignty-0ne/Sovereignty-Risk-Engine-Runtime-Assurance/actions/workflows/rust.yml/badge.svg)](https://github.com/Sovereignty-0ne/Sovereignty-Risk-Engine-Runtime-Assurance/actions/workflows/rust.yml) 
+[![Rust](https://github.com/AppelJr/Sovereignty-Risk-Engine-Runtime-Assurance/actions/workflows/rust.yml/badge.svg)](https://github.com/AppelJr/Sovereignty-Risk-Engine-Runtime-Assurance/actions/workflows/rust.yml) 
 # Sovereignty Risk Engine — Runtime Assurance
 
 This Rust workspace contains four existing crates plus the new typed provenance crate:
@@ -39,6 +39,10 @@ The governance owner `IdentityId` is a fourth distinct identity role. No field i
 - Output generation is marked as requiring signed owner-decision evidence; GateOne independently validates that evidence and still issues the final authorization.
 - The orchestrator maps risk assessments to GateOne handoff, rejection, or escalation; it never dispatches tools.
 - Missing creator or provenance fields are rejected before a dispatch decision is produced.
+
+## Dashboard runtime
+
+The standalone HTML5 dashboard lives at `dashboard/index.html`. It is a read-only local projection client; its GET-only API contract is documented in `dashboard/API-CONTRACT-v1.md`. It does not replace or implement backend services. Until the backend exposes the documented projection endpoint, the dashboard correctly reports the source as missing.
 
 ## Validation
 
