@@ -1,4 +1,3 @@
-import hashlib
 import json
 from datetime import datetime, timezone
 
@@ -6,27 +5,25 @@ from flask import Flask, Response, request, send_from_directory
 
 from runtime_state import runtime
 from collector import collect
-from mldsa_signer import signer as mldsa_signer
-from merkle_log import log as merkle_log
+from scar_log import append as scar_append, read_all, summary
+from mldsa_signer import signer as mldsa87
+from merkle_proof_log import log as merkle_log, verify_inclusion
 
 try:
-    from fndsa_signer import signer as fndsa_signer
-    FNDSA_AVAILABLE = fndsa_signer is not None
+    from fndsa1024_signer import signer as fndsa1024, PROFILE_ID as FNDSA_PROFILE, NIST_STATUS, KAT_STATUS
+    FNDSA_AVAILABLE = True
 except ImportError:
     FNDSA_AVAILABLE = False
-    fndsa_signer = None
+    fndsa1024 = None
+    FNDSA_PROFILE = "FN-DSA-1024-UNAVAILABLE"
+    NIST_STATUS = "UNPUBLISHED"
+    KAT_STATUS = "NOT_RUN"
 
 app = Flask(__name__, static_folder="../dashboard", static_url_path="/dashboard")
 
-SCAR_LOG_PATH = "scar/SCAR-RECEIPTS.log"
 
-
-def _append_scar_receipt(entry: dict):
-    """Append-only. Never truncate or edit."""
-    line = json.dumps(entry, sort_keys=True, separators=(",", ":")) + "\n"
-    with open(SCAR_LOG_PATH, "a", encoding="utf-8") as f:
-        f.write(line)
-        f.flush()
+def _json(obj, status=200):
+    return Response(json.dumps(obj, indent=2), status=status, mimettype="application/json")
 
 
 @app.get("/")
@@ -39,88 +36,105 @@ def dashboard():
 def state():
     runtime.dependencies = collect()
     runtime.state = "MONITORING"
-    return Response(json.dumps(runtime.snapshot(), indent=2), mimettype="application/json")
+    return _json(runtime.snapshot())
 
 
 @app.get("/api/dependencies")
 def dependencies():
-    return Response(json.dumps(collect(), indent=2), mimettype="application/json")
+    return _json(collect())
 
 
 @app.get("/api/scar/verify")
 def scar_verify():
-    """REAL verification — computed SHA-512, never hardcoded."""
     digest = runtime.scar_hash()
     runtime.scar_status = "VALID"
     ts = datetime.now(timezone.utc).isoformat()
-    result = {
-        "algorithm": "SHA-512",
-        "status": "VALID",
-        "digest": digest,
-        "input_bytes": len(runtime.canonical_bytes()),
-        "verified_at": ts,
-        "receipt_appended": False,
-    }
-    _append_scar_receipt(
-        {"event": "SCAR_VERIFY", "timestamp": ts, "algorithm": "SHA-512",
-         "digest": digest, "status": "VALID", "source": "api:/api/scar/verify"}
-    )
-    result["receipt_appended"] = True
-    return Response(json.dumps(result, indent=2), mimettype="application/json")
+    scar_append({"event": "SCAR_VERIFY", "timestamp": ts, "algorithm": "SHA-512",
+                 "digest": digest, "status": "VALID", "source": "api:/api/scar/verify"})
+    return _json({"algorithm": "SHA-512", "status": "VALID", "digest": digest,
+                  "input_bytes": len(runtime.canonical_bytes()), "verified_at": ts,
+                  "receipt_appended": True})
 
 
 @app.get("/api/scar/receipts")
 def scar_receipts():
-    try:
-        with open(SCAR_LOG_PATH, "r", encoding="utf-8") as f:
-            lines = [json.loads(l) for l in f if l.strip()]
-    except FileNotFoundError:
-        lines = []
-    return Response(json.dumps(lines, indent=2), mimettype="application/json")
+    return _json(read_all())
+
+
+@app.get("/api/scar/summary")
+def scar_summary():
+    return _json(summary())
 
 
 @app.post("/api/scar/append")
-def scar_append():
-    """Dashboard-driven append to the SCAR log."""
+def scar_append_endpoint():
     entry = request.get_json(force=True)
-    entry["event"] = entry.get("event", "DASHBOARD_APPEND")
-    entry["timestamp"] = datetime.now(timezone.utc).isoformat()
-    _append_scar_receipt(entry)
-    return Response(json.dumps({"appended": True, "entry": entry}, indent=2), mimettype="application/json")
+    return _json(scar_append(entry))
 
 
 @app.post("/api/mldsa/sign")
 def mldsa_sign():
-    """ML-DSA-87 sign. FIPS 204 finalized. Private key never leaves server."""
+    """ML-DSA-87 — FIPS 204 finalized. GateOne primary authorization profile."""
     body = request.get_data() or request.get_json(force=True)
     if isinstance(body, dict):
-        body = json.dumps(body, sort_keys=True).encode()
-    result = mldsa_signer.sign(body)
-    return Response(json.dumps(result, indent=2), mimettype="application/json")
+        body = json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+    return _json(mldsa87.sign(body))
 
 
-@app.post("/api/fndsa/sign")
+@app.post("/api/fndsa1024/sign")
 def fndsa_sign():
-    """FN-DSA-1024 sign. PRE-STANDARD (FIPS 206 unpublished)."""
+    """FN-DSA-1024 — separate pre-standard profile. NOT a fallback for ML-DSA-87."""
     if not FNDSA_AVAILABLE:
-        return Response(json.dumps({"error": "FN-DSA-1024 unavailable — tectonic-bedrock-python not installed", "fips_206_status": "UNPUBLISHED"}), 503, mimettype="application/json")
+        return _json({"profile": FNDSA_PROFILE, "status": "FAIL_EXPLICIT",
+                      "reason": "primitive_unavailable", "nist_status": NIST_STATUS,
+                      "kat_status": KAT_STATUS}, 503)
     body = request.get_data() or request.get_json(force=True)
     if isinstance(body, dict):
-        body = json.dumps(body, sort_keys=True).encode()
-    result = fndsa_signer.sign(body)
-    return Response(json.dumps(result, indent=2), mimettype="application/json")
+        body = json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+    return _json(fndsa1024.sign(body))
+
+
+@app.get("/api/signatures/profiles")
+def profiles():
+    return _json([
+        {"profile": "ML-DSA-87", "standard": "FIPS 204", "nist_category": 5,
+         "status": "ESTABLISHED", "role": "GateOne primary authorization"},
+        {"profile": FNDSA_PROFILE, "standard": "FIPS 206 PENDING",
+         "nist_status": NIST_STATUS, "kat_status": KAT_STATUS,
+         "production_pass": False,
+         "role": "separate compact-signature profile, not a fallback"},
+    ])
 
 
 @app.post("/api/merkle/append")
 def merkle_append():
-    entry = request.get_json(force=True)
-    sth = merkle_log.append(entry)
-    return Response(json.dumps({"tree_size": len(merkle_log.entries), "sth_count": len(merkle_log._sth_chain), **sth}, indent=2), mimettype="application/json")
+    record = request.get_json(force=True)
+    out = merkle_log.append(record)
+    return _json(out)
+
+
+@app.get("/api/merkle/proof/<int:index>")
+def merkle_proof(index):
+    try:
+        return _json(merkle_log.inclusion_proof(index))
+    except IndexError as e:
+        return _json({"error": str(e), "status": "FAIL_EXPLICIT"}, 400)
 
 
 @app.get("/api/merkle/root")
 def merkle_root():
-    return Response(json.dumps({"merkle_root_sha512": merkle_log.root(), "tree_size": len(merkle_log.entries)}, indent=2), mimettype="application/json")
+    return _json({"merkle_root_sha512": merkle_log.root(),
+                  "tree_size": len(merkle_log.entries),
+                  "hash_algorithm": "SHA-512",
+                  "leaf_encoding": "SHA-512(0x00 || canonical_json_record)",
+                  "node_encoding": "SHA-512(0x01 || left || right)"})
+
+
+@app.post("/api/merkle/verify")
+def merkle_verify():
+    proof = request.get_json(force=True)
+    return _json({"valid": verify_inclusion(proof),
+                  "checked_at": datetime.now(timezone.utc).isoformat()})
 
 
 if __name__ == "__main__":
