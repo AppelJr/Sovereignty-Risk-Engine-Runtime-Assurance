@@ -1,0 +1,2 @@
+sha2 = "0.10"
+pqc-sig = { version = "0.1", features = ["ml-dsa", "fndsa"] }
